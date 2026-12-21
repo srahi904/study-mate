@@ -28,7 +28,7 @@ def render_hero() -> None:
         <section class="hero-bubble">
             <div class="hero-pill">
                 <span class="hero-dot" aria-hidden="true"></span>
-                <span>Intelligent Document Workspace • By Tamanna Arya</span>
+                <span>Intelligent Document Workspace</span>
             </div>
             <div class="hero-title">AI PDF Reader</div>
             <div class="hero-subtitle">
