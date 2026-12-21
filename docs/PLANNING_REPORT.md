@@ -1,5 +1,7 @@
 # AI StudyMate — Planning Report & Architecture
 
+**Author:** **Tamanna Arya**
+
 ## 1. Problem & Scope
 - **Target Users:** Students, self-learners, and exam-prep candidates studying from dense lecture notes, textbooks, and revision PDFs.
 - **Objective:** Transform static study PDFs into an interactive, source-backed learning companion that answers questions with exact file and page citations, explains tough concepts simply, generates flashcards/quizzes, and tracks weak topics over time.
