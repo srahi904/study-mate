@@ -271,8 +271,8 @@ if uploaded_files:
                 ("🗂 Flashcards", "Flashcards"),
                 ("✍️ Short Q&A", "Short-Answer Questions"),
             ]
-            cols = st.columns(len(tools))
-            for col, (btn_label, tool_name) in zip(cols, tools):
+            cols = st.columns(len(tools) + 1)
+            for col, (btn_label, tool_name) in zip(cols[:-1], tools):
                 with col:
                     if st.button(btn_label, key=f"tool_{tool_name}", use_container_width=True):
                         with st.spinner(f"Generating {tool_name}..."):
@@ -286,6 +286,22 @@ if uploaded_files:
                                 tool_name,
                                 result,
                             )
+                            st.session_state.setdefault("study_view", {})[file_token] = "tool"
+
+            with cols[-1]:
+                if st.button("❓ New Quiz", key=f"new_quiz_{file_token}", use_container_width=True):
+                    quiz_items = create_interactive_quiz(
+                        extracted_data, filename=active_file.name, num_questions=5
+                    )
+                    seq = st.session_state.get("quiz_seq", 0) + 1
+                    st.session_state["quiz_seq"] = seq
+                    quiz_id = f"{file_token}:{seq}"
+                    st.session_state.setdefault("active_quizzes", {})[file_token] = {
+                        "id": quiz_id,
+                        "items": quiz_items,
+                    }
+                    st.session_state.pop(f"quiz_submitted_{file_token}", None)
+                    st.session_state.setdefault("study_view", {})[file_token] = "quiz"
 
             col_concept_in, col_concept_btn = st.columns([3, 1], vertical_alignment="bottom")
             with col_concept_in:
@@ -308,34 +324,18 @@ if uploaded_files:
                             f"Simple Explanation: {concept_query}",
                             explanation,
                         )
+                        st.session_state.setdefault("study_view", {})[file_token] = "tool"
 
+            active_view = st.session_state.get("study_view", {}).get(file_token)
             saved_study = st.session_state.get("study_results", {}).get(file_token)
-            if saved_study:
+            if active_view != "quiz" and saved_study:
                 render_ai_result_bubble(saved_study[0], saved_study[1])
-
-            st.divider()
-            col_q_hdr, col_q_btn = st.columns([3, 1], vertical_alignment="center")
-            with col_q_hdr:
-                st.subheader("❓ Interactive Practice Quiz")
-            with col_q_btn:
-                if st.button("🎲 New Quiz", key=f"new_quiz_{file_token}", use_container_width=True):
-                    quiz_items = create_interactive_quiz(
-                        extracted_data, filename=active_file.name, num_questions=5
-                    )
-                    seq = st.session_state.get("quiz_seq", 0) + 1
-                    st.session_state["quiz_seq"] = seq
-                    quiz_id = f"{file_token}:{seq}"
-                    st.session_state.setdefault("active_quizzes", {})[file_token] = {
-                        "id": quiz_id,
-                        "items": quiz_items,
-                    }
-                    st.session_state.pop(f"quiz_submitted_{file_token}", None)
 
             active_quiz = st.session_state.get("active_quizzes", {}).get(file_token)
             if isinstance(active_quiz, list):
                 active_quiz = {"id": f"{file_token}:0", "items": active_quiz}
                 st.session_state["active_quizzes"][file_token] = active_quiz
-            if active_quiz:
+            if active_view == "quiz" and active_quiz:
                 quiz_id = active_quiz["id"]
                 quiz_items = active_quiz["items"]
                 submitted_ids = st.session_state.setdefault("submitted_quiz_ids", set())
