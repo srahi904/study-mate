@@ -207,21 +207,19 @@ def render_flashcards(cards: list[dict]) -> None:
         page = c["page"]
         idx = c["index"]
         card_html_parts.append(
-            f"""
-            <div class="flashcard">
-                <div>
-                    <div class="flashcard-top">
-                        <span class="flashcard-num">Card {idx} / {total}</span>
-                        <span class="flashcard-cite">{fname} • P{page}</span>
-                    </div>
-                    <div class="flashcard-front">{front}</div>
-                </div>
-                <details class="flashcard-flip">
-                    <summary>🔄 Reveal Answer</summary>
-                    <div class="flashcard-back">{back}</div>
-                </details>
-            </div>
-            """
+            f'<div class="flashcard">'
+            f'<div>'
+            f'<div class="flashcard-top">'
+            f'<span class="flashcard-num">Card {idx} / {total}</span>'
+            f'<span class="flashcard-cite">{fname} • P{page}</span>'
+            f'</div>'
+            f'<div class="flashcard-front">{front}</div>'
+            f'</div>'
+            f'<details class="flashcard-flip">'
+            f'<summary>🔄 Reveal Answer</summary>'
+            f'<div class="flashcard-back">{back}</div>'
+            f'</details>'
+            f'</div>'
         )
     card_html_parts.append("</div>")
     st.markdown("".join(card_html_parts), unsafe_allow_html=True)
