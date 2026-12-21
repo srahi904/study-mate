@@ -13,7 +13,9 @@ from ui.components import (
     render_hero,
     render_page_bubble,
     render_page_jump_pills,
+    render_quiz_attempt_card,
     render_status_bubble,
+    render_weak_topic_card,
 )
 from ui.styles import inject_custom_styles
 from utils.ai_assistant import (
@@ -370,10 +372,11 @@ if uploaded_files:
 
         with tab_progress:
             summary = get_progress_summary()
+            quiz_word = "Quiz" if summary["total_quizzes"] == 1 else "Quizzes"
             render_status_bubble(
                 "📊 Learning Progress Tracker (SQLite)",
                 [
-                    f"📝 {summary['total_quizzes']} Quizzes",
+                    f"📝 {summary['total_quizzes']} {quiz_word}",
                     f"📈 {summary['avg_score']}% Avg",
                     f"🏆 {summary['best_score']}% Best",
                 ],
@@ -387,10 +390,19 @@ if uploaded_files:
                     st.success("No weak topics recorded yet — great accuracy!")
                 else:
                     for wt in summary["weak_topics"]:
-                        st.markdown(
-                            f"- **{wt['topic']}** — Accuracy: **{wt['accuracy']}%** "
-                            f"({wt['mistakes']} mistake(s) across {wt['attempts']} question(s))"
+                        render_weak_topic_card(
+                            wt["topic"],
+                            wt["accuracy"],
+                            wt["mistakes"],
+                            wt["attempts"],
                         )
 
                 st.subheader("🕒 Recent Quiz Attempts")
-                st.dataframe(summary["recent_attempts"], use_container_width=True, hide_index=True)
+                for attempt in summary["recent_attempts"]:
+                    render_quiz_attempt_card(
+                        attempt["filename"],
+                        attempt["score"],
+                        attempt["total"],
+                        attempt["percentage"],
+                        attempt["created_at"],
+                    )

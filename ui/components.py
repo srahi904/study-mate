@@ -120,3 +120,35 @@ def render_ai_result_bubble(title: str, content: str) -> None:
         unsafe_allow_html=True,
     )
     st.markdown(content)
+
+
+def render_weak_topic_card(topic: str, accuracy: float, mistakes: int, attempts: int) -> None:
+    """Render a weak topic inside a sleek glassmorphic tracker card."""
+    st.markdown(
+        f"""
+        <div class="tracker-card">
+            <div>
+                <div class="tracker-title">{html.escape(topic)}</div>
+                <div class="tracker-sub">{mistakes} mistake(s) across {attempts} question(s)</div>
+            </div>
+            <span class="tracker-pill-warn">Accuracy: {accuracy}%</span>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+
+
+def render_quiz_attempt_card(filename: str, score: int, total: int, percentage: float, created_at: str) -> None:
+    """Render a recent quiz attempt inside a sleek glassmorphic history card."""
+    st.markdown(
+        f"""
+        <div class="tracker-card">
+            <div>
+                <div class="tracker-title">📄 {html.escape(filename)}</div>
+                <div class="tracker-sub">🕒 {html.escape(str(created_at))}</div>
+            </div>
+            <span class="tracker-pill-score">{score}/{total} • {percentage}%</span>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )

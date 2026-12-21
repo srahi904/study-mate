@@ -278,34 +278,36 @@ def inject_custom_styles() -> None:
         }
 
         /* Tabs styled as sleek pills (remove Streamlit red underline & border) */
+        [data-testid="stTabs"] [data-baseweb="tab-list"],
         .stTabs [data-baseweb="tab-list"],
         div[data-baseweb="tab-list"] {
             display: flex !important;
             width: 100% !important;
             gap: 0.45rem !important;
-            padding: 0.4rem !important;
+            padding: 0.42rem !important;
             border-radius: 9999px !important;
-            background: rgba(15, 23, 42, 0.78) !important;
+            background: rgba(15, 23, 42, 0.8) !important;
             border: 1px solid var(--border-subtle) !important;
             backdrop-filter: blur(14px);
             margin-bottom: 1.15rem !important;
         }
 
-        .stTabs [data-baseweb="tab-highlight"],
-        .stTabs [data-baseweb="tab-border"],
+        [data-testid="stTabs"] [data-baseweb="tab-highlight"],
+        [data-testid="stTabs"] [data-baseweb="tab-border"],
         div[data-baseweb="tab-highlight"],
         div[data-baseweb="tab-border"] {
             display: none !important;
+            opacity: 0 !important;
             height: 0 !important;
             background: transparent !important;
         }
 
-        .stTabs button[data-baseweb="tab"],
+        [data-testid="stTabs"] button[role="tab"],
         button[data-baseweb="tab"] {
             flex: 1 1 0 !important;
             justify-content: center !important;
             border-radius: 9999px !important;
-            padding: 0.58rem 1rem !important;
+            padding: 0.58rem 0.9rem !important;
             font-weight: 600 !important;
             color: var(--text-secondary) !important;
             background: transparent !important;
@@ -313,16 +315,16 @@ def inject_custom_styles() -> None:
             transition: background-color 0.2s ease, color 0.2s ease, border-color 0.2s ease !important;
         }
 
-        .stTabs button[data-baseweb="tab"]:hover,
+        [data-testid="stTabs"] button[role="tab"]:hover,
         button[data-baseweb="tab"]:hover {
             color: #ffffff !important;
             background: rgba(99, 102, 241, 0.14) !important;
         }
 
-        .stTabs button[data-baseweb="tab"][aria-selected="true"],
+        [data-testid="stTabs"] button[role="tab"][aria-selected="true"],
         button[data-baseweb="tab"][aria-selected="true"] {
-            background: linear-gradient(120deg var(--in-oklab), rgba(99, 102, 241, 0.45), rgba(6, 182, 212, 0.32)) !important;
-            border: 1px solid rgba(129, 140, 248, 0.5) !important;
+            background: linear-gradient(120deg var(--in-oklab), rgba(99, 102, 241, 0.48), rgba(6, 182, 212, 0.34)) !important;
+            border: 1px solid rgba(129, 140, 248, 0.52) !important;
             color: #ffffff !important;
             box-shadow: 0 6px 18px rgba(79, 70, 229, 0.28) !important;
         }
@@ -330,6 +332,81 @@ def inject_custom_styles() -> None:
         button[data-baseweb="tab"] p {
             color: inherit !important;
             margin: 0 !important;
+        }
+
+        /* Sleek glass expander */
+        [data-testid="stExpander"] {
+            border-radius: 22px !important;
+            background: rgba(20, 30, 54, 0.64) !important;
+            border: 1px solid var(--border-subtle) !important;
+            backdrop-filter: blur(14px);
+            box-shadow: 0 10px 28px rgba(2, 6, 23, 0.32) !important;
+            overflow: hidden !important;
+            margin-bottom: 0.75rem !important;
+        }
+
+        [data-testid="stExpander"] details {
+            border: none !important;
+            background: transparent !important;
+        }
+
+        [data-testid="stExpander"] summary {
+            background: rgba(15, 23, 42, 0.5) !important;
+            color: var(--text-primary) !important;
+            padding: 0.75rem 1.15rem !important;
+            font-weight: 600 !important;
+        }
+
+        [data-testid="stExpander"] summary:hover {
+            background: rgba(99, 102, 241, 0.14) !important;
+        }
+
+        /* Weak-topic & quiz-history bubble cards */
+        .tracker-card {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: space-between;
+            gap: 0.75rem;
+            padding: 0.95rem 1.25rem;
+            margin-bottom: 0.7rem;
+            border-radius: 20px;
+            background: linear-gradient(145deg var(--in-oklab), rgba(24, 36, 63, 0.76), rgba(13, 20, 38, 0.84));
+            border: 1px solid var(--border-subtle);
+            backdrop-filter: blur(14px);
+            box-shadow: 0 10px 26px rgba(2, 6, 23, 0.32);
+        }
+
+        .tracker-title {
+            font-weight: 700;
+            font-size: 0.94rem;
+            color: var(--text-primary);
+        }
+
+        .tracker-sub {
+            font-size: 0.8rem;
+            color: var(--text-muted);
+            margin-top: 0.15rem;
+        }
+
+        .tracker-pill-warn {
+            padding: 0.3rem 0.85rem;
+            border-radius: 9999px;
+            font-size: 0.78rem;
+            font-weight: 700;
+            color: #fde68a;
+            background: rgba(245, 158, 11, 0.18);
+            border: 1px solid rgba(251, 191, 36, 0.4);
+        }
+
+        .tracker-pill-score {
+            padding: 0.3rem 0.85rem;
+            border-radius: 9999px;
+            font-size: 0.78rem;
+            font-weight: 700;
+            color: #c7d2fe;
+            background: rgba(99, 102, 241, 0.22);
+            border: 1px solid rgba(129, 140, 248, 0.42);
         }
 
         /* Status & metadata bubble pills */
