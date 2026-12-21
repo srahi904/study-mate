@@ -316,61 +316,84 @@ if uploaded_files:
             st.divider()
             col_q_hdr, col_q_btn = st.columns([3, 1], vertical_alignment="center")
             with col_q_hdr:
-                st.subheader("❓ Interactive Practice Quiz (Saved to Progress)")
+                st.subheader("❓ Interactive Practice Quiz")
             with col_q_btn:
                 if st.button("🎲 New Quiz", key=f"new_quiz_{file_token}", use_container_width=True):
                     quiz_items = create_interactive_quiz(
                         extracted_data, filename=active_file.name, num_questions=5
                     )
-                    st.session_state.setdefault("active_quizzes", {})[file_token] = quiz_items
+                    seq = st.session_state.get("quiz_seq", 0) + 1
+                    st.session_state["quiz_seq"] = seq
+                    quiz_id = f"{file_token}:{seq}"
+                    st.session_state.setdefault("active_quizzes", {})[file_token] = {
+                        "id": quiz_id,
+                        "items": quiz_items,
+                    }
                     st.session_state.pop(f"quiz_submitted_{file_token}", None)
 
-            quiz_items = st.session_state.get("active_quizzes", {}).get(file_token)
-            if quiz_items:
-                with st.form(key=f"quiz_form_{file_token}"):
-                    user_choices: list[str | None] = []
-                    for i, q in enumerate(quiz_items):
-                        render_quiz_question_card(
-                            i + 1, q["question"], q["topic"], q["filename"], q["page"]
-                        )
-                        choice = st.radio(
-                            f"Select answer for Q{i + 1}",
-                            q["options"],
-                            index=None,
-                            horizontal=True,
-                            key=f"q_radio_{file_token}_{i}",
-                            label_visibility="collapsed",
-                        )
-                        user_choices.append(choice)
-                    submitted = st.form_submit_button("✅ Submit Quiz & Save Score", use_container_width=True)
+            active_quiz = st.session_state.get("active_quizzes", {}).get(file_token)
+            if active_quiz:
+                quiz_id = active_quiz["id"]
+                quiz_items = active_quiz["items"]
+                submitted_ids = st.session_state.setdefault("submitted_quiz_ids", set())
+                already_submitted = quiz_id in submitted_ids
 
-                if submitted:
-                    results_payload = []
-                    for q, choice in zip(quiz_items, user_choices):
-                        is_correct = choice == q["answer"]
-                        results_payload.append(
-                            {
-                                "topic": q["topic"],
-                                "is_correct": is_correct,
-                                "question": q["question"],
-                                "chosen": choice,
-                                "answer": q["answer"],
-                                "explanation": q["explanation"],
-                                "page": q["page"],
-                                "filename": q["filename"],
-                            }
+                if not already_submitted:
+                    with st.form(key=f"quiz_form_{quiz_id}"):
+                        st.markdown(
+                            f'<div class="quiz-banner">'
+                            f'<span>📝 {len(quiz_items)} Questions • Multiple Choice</span>'
+                            f'<span>Auto-graded &amp; saved once to SQLite</span>'
+                            f'</div>',
+                            unsafe_allow_html=True,
                         )
-                    save_quiz_attempt(active_file.name, results_payload)
-                    st.session_state.pop("progress_cache", None)
-                    st.session_state[f"quiz_submitted_{file_token}"] = results_payload
+                        user_choices: list[str | None] = []
+                        for i, q in enumerate(quiz_items):
+                            render_quiz_question_card(
+                                i + 1, q["question"], q["topic"], q["filename"], q["page"]
+                            )
+                            choice = st.radio(
+                                f"Select answer for Q{i + 1}",
+                                q["options"],
+                                index=None,
+                                horizontal=True,
+                                key=f"q_radio_{quiz_id}_{i}",
+                                label_visibility="collapsed",
+                            )
+                            user_choices.append(choice)
+                        submitted = st.form_submit_button("✅ Submit Quiz & Save Score", use_container_width=True)
+
+                    if submitted and quiz_id not in submitted_ids:
+                        submitted_ids.add(quiz_id)
+                        results_payload = []
+                        for q, choice in zip(quiz_items, user_choices):
+                            results_payload.append(
+                                {
+                                    "topic": q["topic"],
+                                    "is_correct": choice == q["answer"],
+                                    "question": q["question"],
+                                    "chosen": choice,
+                                    "answer": q["answer"],
+                                    "explanation": q["explanation"],
+                                    "page": q["page"],
+                                    "filename": q["filename"],
+                                }
+                            )
+                        save_quiz_attempt(active_file.name, results_payload)
+                        st.session_state.pop("progress_cache", None)
+                        st.session_state[f"quiz_submitted_{file_token}"] = results_payload
+                        st.rerun()
 
                 saved_submission = st.session_state.get(f"quiz_submitted_{file_token}")
-                if saved_submission:
+                if already_submitted and saved_submission:
                     correct_cnt = sum(1 for r in saved_submission if r["is_correct"])
                     total_cnt = len(saved_submission)
                     render_status_bubble(
-                        f"✓ Quiz Saved to SQLite: {correct_cnt}/{total_cnt} Correct",
-                        [f"🎯 {round((correct_cnt / total_cnt) * 100, 1)}% Score"],
+                        f"✓ Quiz Submitted & Saved: {correct_cnt}/{total_cnt} Correct",
+                        [
+                            f"🎯 {round((correct_cnt / total_cnt) * 100, 1)}% Score",
+                            "🔒 Duplicate submit locked",
+                        ],
                     )
                     for i, r in enumerate(saved_submission, start=1):
                         render_quiz_result_card(i, r)

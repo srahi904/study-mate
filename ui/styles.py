@@ -290,11 +290,28 @@ def inject_custom_styles() -> None:
         }
 
         .quiz-q-card {
-            padding: 0.9rem 1.15rem;
-            margin: 0.55rem 0 0.45rem 0;
+            padding: 1rem 1.2rem;
+            margin: 0.7rem 0 0.5rem 0;
             border-radius: 18px;
-            background: rgba(15, 23, 42, 0.65);
+            background: rgba(15, 23, 42, 0.72);
             border: 1px solid rgba(148, 163, 184, 0.2);
+            border-left: 3px solid var(--accent-1);
+        }
+
+        .quiz-banner {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: space-between;
+            gap: 0.65rem;
+            padding: 0.75rem 1.1rem;
+            margin-bottom: 0.85rem;
+            border-radius: 16px;
+            background: rgba(99, 102, 241, 0.14);
+            border: 1px solid rgba(129, 140, 248, 0.34);
+            font-size: 0.84rem;
+            font-weight: 600;
+            color: #e0e7ff;
         }
 
         .quiz-q-meta {

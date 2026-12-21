@@ -1,3 +1,4 @@
+import random
 import re
 from collections import Counter
 import numpy as np
@@ -251,7 +252,9 @@ def generate_interactive_quiz(pages: list[dict], filename: str = "document.pdf",
     if not units:
         return []
 
-    top = _rank_central_units(units, top_k=num_questions + 3)
+    top = _rank_central_units(units, top_k=min(len(units), num_questions + 8))
+    if len(top) > num_questions:
+        random.shuffle(top)
     term_counts = Counter(
         t for u in units for t in u["tokens"] if len(t) >= 5 and not t.isdigit()
     )
