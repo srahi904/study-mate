@@ -1,4 +1,5 @@
 import pymupdf
+import streamlit as st
 
 try:
     import pymupdf4llm
@@ -6,23 +7,28 @@ except ImportError:  # pragma: no cover
     pymupdf4llm = None
 
 
-def get_pdf_page_count(pdf_file) -> int:
-    """Return total number of pages in an uploaded PDF file."""
-    pdf_document = pymupdf.open(stream=pdf_file.getvalue(), filetype="pdf")
+@st.cache_data(show_spinner=False, max_entries=16)
+def _cached_page_count(pdf_bytes: bytes) -> int:
+    pdf_document = pymupdf.open(stream=pdf_bytes, filetype="pdf")
     try:
         return len(pdf_document)
     finally:
         pdf_document.close()
 
 
-def extract_text_from_pdf(
-    pdf_file,
-    mode: str = "text",
-    start_page: int | None = None,
-    end_page: int | None = None,
+def get_pdf_page_count(pdf_file) -> int:
+    """Return total number of pages in an uploaded PDF file (cached)."""
+    return _cached_page_count(pdf_file.getvalue())
+
+
+@st.cache_data(show_spinner=False, max_entries=16)
+def _cached_extract(
+    pdf_bytes: bytes,
+    mode: str,
+    start_page: int | None,
+    end_page: int | None,
 ) -> list[dict]:
-    """Extract text or Markdown page-by-page from an uploaded PDF within an optional page range."""
-    pdf_document = pymupdf.open(stream=pdf_file.getvalue(), filetype="pdf")
+    pdf_document = pymupdf.open(stream=pdf_bytes, filetype="pdf")
     total_pages = len(pdf_document)
 
     first = max(1, start_page or 1)
@@ -57,3 +63,13 @@ def extract_text_from_pdf(
         pdf_document.close()
 
     return extracted_data
+
+
+def extract_text_from_pdf(
+    pdf_file,
+    mode: str = "text",
+    start_page: int | None = None,
+    end_page: int | None = None,
+) -> list[dict]:
+    """Extract text or Markdown page-by-page from an uploaded PDF (cached)."""
+    return _cached_extract(pdf_file.getvalue(), mode, start_page, end_page)

@@ -152,3 +152,41 @@ def render_quiz_attempt_card(filename: str, score: int, total: int, percentage: 
         """,
         unsafe_allow_html=True,
     )
+
+
+def render_quiz_question_card(index: int, question: str, topic: str, filename: str, page: int) -> None:
+    """Render a sleek question card inside the interactive quiz."""
+    st.markdown(
+        f"""
+        <div class="quiz-q-card">
+            <span class="quiz-q-meta">Q{index} • {html.escape(topic)} • {html.escape(filename)} — Page {page}</span>
+            <div class="quiz-q-text">{html.escape(question)}</div>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+
+
+def render_quiz_result_card(index: int, result: dict) -> None:
+    """Render a graded quiz question result inside a clean glass card."""
+    icon = "✅" if result["is_correct"] else "❌"
+    pill_cls = "tracker-pill-score" if result["is_correct"] else "tracker-pill-warn"
+    chosen = html.escape(result["chosen"] or "Not answered")
+    answer = html.escape(result["answer"])
+    explanation = html.escape(result["explanation"])
+    topic = html.escape(result["topic"])
+    fname = html.escape(result["filename"])
+    page = result["page"]
+    st.markdown(
+        f"""
+        <div class="tracker-card">
+            <div>
+                <div class="tracker-title">{icon} Q{index} ({topic})</div>
+                <div class="tracker-sub">Your answer: <strong>{chosen}</strong> &nbsp;|&nbsp; Correct: <strong>{answer}</strong></div>
+                <div class="tracker-sub">{explanation} <strong>[{fname} — Page {page}]</strong></div>
+            </div>
+            <span class="{pill_cls}">{"Correct" if result["is_correct"] else "Review"}</span>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )

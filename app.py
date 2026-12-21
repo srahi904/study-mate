@@ -14,6 +14,8 @@ from ui.components import (
     render_page_bubble,
     render_page_jump_pills,
     render_quiz_attempt_card,
+    render_quiz_question_card,
+    render_quiz_result_card,
     render_status_bubble,
     render_weak_topic_card,
 )
@@ -38,7 +40,10 @@ st.set_page_config(
     initial_sidebar_state="collapsed",
 )
 
-init_db()
+if not st.session_state.get("db_initialized"):
+    init_db()
+    st.session_state["db_initialized"] = True
+
 inject_custom_styles()
 render_hero()
 
@@ -325,11 +330,14 @@ if uploaded_files:
                 with st.form(key=f"quiz_form_{file_token}"):
                     user_choices: list[str | None] = []
                     for i, q in enumerate(quiz_items):
-                        st.markdown(f"**Q{i + 1}.** {q['question']} *({q['filename']} — Page {q['page']})*")
+                        render_quiz_question_card(
+                            i + 1, q["question"], q["topic"], q["filename"], q["page"]
+                        )
                         choice = st.radio(
                             f"Select answer for Q{i + 1}",
                             q["options"],
                             index=None,
+                            horizontal=True,
                             key=f"q_radio_{file_token}_{i}",
                             label_visibility="collapsed",
                         )
@@ -353,6 +361,7 @@ if uploaded_files:
                             }
                         )
                     save_quiz_attempt(active_file.name, results_payload)
+                    st.session_state.pop("progress_cache", None)
                     st.session_state[f"quiz_submitted_{file_token}"] = results_payload
 
                 saved_submission = st.session_state.get(f"quiz_submitted_{file_token}")
@@ -364,14 +373,13 @@ if uploaded_files:
                         [f"🎯 {round((correct_cnt / total_cnt) * 100, 1)}% Score"],
                     )
                     for i, r in enumerate(saved_submission, start=1):
-                        icon = "✅" if r["is_correct"] else "❌"
-                        st.markdown(
-                            f"{icon} **Q{i} ({r['topic']}):** Your answer: `{r['chosen'] or 'None'}` | "
-                            f"Correct: `{r['answer']}` — *{r['explanation']}* **[{r['filename']} — Page {r['page']}]**"
-                        )
+                        render_quiz_result_card(i, r)
 
         with tab_progress:
-            summary = get_progress_summary()
+            summary = st.session_state.get("progress_cache")
+            if summary is None:
+                summary = get_progress_summary()
+                st.session_state["progress_cache"] = summary
             quiz_word = "Quiz" if summary["total_quizzes"] == 1 else "Quizzes"
             render_status_bubble(
                 "📊 Learning Progress Tracker (SQLite)",

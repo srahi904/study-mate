@@ -6,7 +6,6 @@ def inject_custom_styles() -> None:
     st.markdown(
         """
         <style>
-        @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap');
 
         :root {
             --in-oklab: ;
@@ -32,7 +31,7 @@ def inject_custom_styles() -> None:
         }
 
         html, body, [class*="css"] {
-            font-family: 'Plus Jakarta Sans', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+            font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
             color: var(--text-primary);
         }
 
@@ -238,9 +237,10 @@ def inject_custom_styles() -> None:
             font-weight: 600 !important;
         }
 
-        /* Primary & secondary pill buttons */
+        /* Primary & secondary pill buttons + Form submit button */
         div.stButton > button,
-        div.stDownloadButton > button {
+        div.stDownloadButton > button,
+        [data-testid="stFormSubmitButton"] > button {
             width: 100%;
             border-radius: 9999px !important;
             padding: 0.72rem 1.35rem !important;
@@ -264,7 +264,8 @@ def inject_custom_styles() -> None:
         }
 
         div.stButton > button:hover,
-        div.stDownloadButton > button:hover {
+        div.stDownloadButton > button:hover,
+        [data-testid="stFormSubmitButton"] > button:hover {
             transform: translateY(-2px);
             box-shadow:
                 0 14px 32px rgba(6, 182, 212, 0.28),
@@ -273,8 +274,64 @@ def inject_custom_styles() -> None:
         }
 
         div.stButton > button:active,
-        div.stDownloadButton > button:active {
+        div.stDownloadButton > button:active,
+        [data-testid="stFormSubmitButton"] > button:active {
             transform: translateY(0) scale(0.99);
+        }
+
+        /* Smooth glass quiz form & radio pills */
+        [data-testid="stForm"] {
+            border-radius: 26px !important;
+            background: linear-gradient(155deg var(--in-oklab), rgba(22, 33, 58, 0.74), rgba(13, 20, 38, 0.84)) !important;
+            border: 1px solid var(--border-subtle) !important;
+            backdrop-filter: blur(10px);
+            padding: 1.35rem 1.45rem !important;
+            box-shadow: 0 16px 38px rgba(2, 6, 23, 0.42) !important;
+        }
+
+        .quiz-q-card {
+            padding: 0.9rem 1.15rem;
+            margin: 0.55rem 0 0.45rem 0;
+            border-radius: 18px;
+            background: rgba(15, 23, 42, 0.65);
+            border: 1px solid rgba(148, 163, 184, 0.2);
+        }
+
+        .quiz-q-meta {
+            display: inline-block;
+            padding: 0.2rem 0.65rem;
+            margin-bottom: 0.4rem;
+            border-radius: 9999px;
+            font-size: 0.74rem;
+            font-weight: 700;
+            color: #c7d2fe;
+            background: rgba(99, 102, 241, 0.22);
+            border: 1px solid rgba(129, 140, 248, 0.36);
+        }
+
+        .quiz-q-text {
+            font-size: 0.95rem;
+            font-weight: 600;
+            line-height: 1.55;
+            color: var(--text-primary);
+        }
+
+        [data-testid="stRadio"] > div {
+            gap: 0.5rem !important;
+            margin-bottom: 0.75rem !important;
+        }
+
+        [data-testid="stRadio"] label {
+            padding: 0.45rem 0.95rem !important;
+            border-radius: 9999px !important;
+            background: rgba(15, 23, 42, 0.72) !important;
+            border: 1px solid rgba(148, 163, 184, 0.22) !important;
+            transition: border-color 0.16s ease, background-color 0.16s ease !important;
+        }
+
+        [data-testid="stRadio"] label:hover {
+            border-color: rgba(6, 182, 212, 0.55) !important;
+            background: rgba(30, 41, 59, 0.85) !important;
         }
 
         /* Tabs styled as sleek pills (remove Streamlit red underline & border) */
