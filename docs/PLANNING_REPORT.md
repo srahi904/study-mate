@@ -21,8 +21,8 @@
 | **Language** | Python 3.13 | Rich ecosystem for PDF parsing, numerical retrieval, and rapid prototyping. |
 | **Interface** | Streamlit | Fast reactive web UI with custom glassmorphic CSS, tabs, forms, and chat widgets. |
 | **PDF Extraction** | PyMuPDF (`pymupdf`) & `pymupdf4llm` | High-speed, accurate page-level text and Markdown extraction. |
-| **Chunking & Vector Retrieval** | Custom `LocalVectorStore` (NumPy TF-IDF + Cosine Similarity) | Lightweight, 100% offline, zero external API/download latency, and easily swappable for FAISS/ChromaDB. |
-| **AI / Study Engine** | Built-in Local AI (`utils/local_ai.py`) | Works offline with zero API keys while supporting extractive summaries, explanations, flashcards, and MCQs. |
+| **Chunking & Vector Retrieval** | FAISS (`faiss-cpu` `IndexFlatIP`) + TF-IDF / Dense Embeddings | Fast cosine-similarity vector retrieval using FAISS; supports dense Gemini embeddings (optional) and offline TF-IDF vectors (default). |
+| **AI / Study Engine** | Built-in Local AI (Default) + Optional Gemini LLM (`google-genai`) | Works 100% offline with zero API keys by default; optionally upgrades to Gemini Cloud LLM + embeddings with automatic fallback. |
 | **Progress Storage** | SQLite (`sqlite3`) | Zero-config relational database for persisting quiz attempts and per-topic mistake analytics. |
 
 ---
