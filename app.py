@@ -332,6 +332,9 @@ if uploaded_files:
                     st.session_state.pop(f"quiz_submitted_{file_token}", None)
 
             active_quiz = st.session_state.get("active_quizzes", {}).get(file_token)
+            if isinstance(active_quiz, list):
+                active_quiz = {"id": f"{file_token}:0", "items": active_quiz}
+                st.session_state["active_quizzes"][file_token] = active_quiz
             if active_quiz:
                 quiz_id = active_quiz["id"]
                 quiz_items = active_quiz["items"]
