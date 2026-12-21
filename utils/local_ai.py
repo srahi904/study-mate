@@ -297,6 +297,54 @@ def generate_interactive_quiz(pages: list[dict], filename: str = "document.pdf",
     return quiz_items
 
 
+def generate_flashcards(
+    pages: list[dict],
+    filename: str = "document.pdf",
+    limit: int = 8,
+) -> list[dict]:
+    """Generate structured flashcard dicts with front (question), back (answer), and citation."""
+    units, _ = _extract_clean_units(pages, filename=filename)
+    if not units:
+        return []
+
+    colon_cards = [
+        u for u in units
+        if ":" in u["text"] and 4 <= len(u["text"].split(":", 1)[0].strip()) <= 65
+    ]
+    source_pool = colon_cards[:6] + [
+        u for u in _rank_central_units(units, top_k=10) if u not in colon_cards[:6]
+    ]
+
+    cards: list[dict] = []
+    for idx, u in enumerate(source_pool[:limit], start=1):
+        text = u["text"]
+        if ":" in text:
+            head, tail = text.split(":", 1)
+            if 4 <= len(head.strip()) <= 65 and len(tail.strip()) >= 12:
+                cards.append(
+                    {
+                        "index": idx,
+                        "front": f"What does {head.strip()} state or mean?",
+                        "back": tail.strip(),
+                        "filename": filename,
+                        "page": u["page"],
+                    }
+                )
+                continue
+        topic_words = [w.title() for w in u["tokens"][:3]]
+        topic = " ".join(topic_words) if topic_words else f"Concept {idx}"
+        cards.append(
+            {
+                "index": idx,
+                "front": f"Explain {topic} based on the notes.",
+                "back": text,
+                "filename": filename,
+                "page": u["page"],
+            }
+        )
+    return cards
+
+
 def local_run_study_tool(pages: list[dict], tool_name: str, filename: str = "document.pdf") -> str:
     """Run Summarize, Key Points, Flashcards, Short-Answer Q&A, or Quiz MCQs offline."""
     units, headings = _extract_clean_units(pages, filename=filename)

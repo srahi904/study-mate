@@ -3,6 +3,7 @@ from ui.components import (
     format_file_size,
     highlight_text,
     render_ai_result_bubble,
+    render_flashcards,
     render_hero,
     render_page_bubble,
     render_page_jump_pills,
@@ -26,4 +27,5 @@ __all__ = [
     "render_quiz_attempt_card",
     "render_quiz_question_card",
     "render_quiz_result_card",
+    "render_flashcards",
 ]

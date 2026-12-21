@@ -10,6 +10,7 @@ import streamlit as st
 from ui.components import (
     format_file_size,
     render_ai_result_bubble,
+    render_flashcards,
     render_hero,
     render_page_bubble,
     render_page_jump_pills,
@@ -23,6 +24,7 @@ from ui.styles import inject_custom_styles
 from utils.ai_assistant import (
     ask_pdf_question,
     clear_api_key_locally,
+    create_flashcards,
     create_interactive_quiz,
     explain_pdf_concept,
     has_api_key,
@@ -275,18 +277,23 @@ if uploaded_files:
             for col, (btn_label, tool_name) in zip(cols[:-1], tools):
                 with col:
                     if st.button(btn_label, key=f"tool_{tool_name}", use_container_width=True):
-                        with st.spinner(f"Generating {tool_name}..."):
-                            result = run_study_tool(
-                                extracted_data,
-                                tool_name,
-                                filename=active_file.name,
-                                api_key=study_api_key,
-                            )
-                            st.session_state.setdefault("study_results", {})[file_token] = (
-                                tool_name,
-                                result,
-                            )
-                            st.session_state.setdefault("study_view", {})[file_token] = "tool"
+                        if tool_name == "Flashcards":
+                            cards = create_flashcards(extracted_data, filename=active_file.name, limit=8)
+                            st.session_state.setdefault("flashcard_sets", {})[file_token] = cards
+                            st.session_state.setdefault("study_view", {})[file_token] = "flashcards"
+                        else:
+                            with st.spinner(f"Generating {tool_name}..."):
+                                result = run_study_tool(
+                                    extracted_data,
+                                    tool_name,
+                                    filename=active_file.name,
+                                    api_key=study_api_key,
+                                )
+                                st.session_state.setdefault("study_results", {})[file_token] = (
+                                    tool_name,
+                                    result,
+                                )
+                                st.session_state.setdefault("study_view", {})[file_token] = "tool"
 
             with cols[-1]:
                 if st.button("❓ New Quiz", key=f"new_quiz_{file_token}", use_container_width=True):
@@ -328,7 +335,10 @@ if uploaded_files:
 
             active_view = st.session_state.get("study_view", {}).get(file_token)
             saved_study = st.session_state.get("study_results", {}).get(file_token)
-            if active_view != "quiz" and saved_study:
+            saved_cards = st.session_state.get("flashcard_sets", {}).get(file_token)
+            if active_view == "flashcards" and saved_cards is not None:
+                render_flashcards(saved_cards)
+            elif active_view == "tool" and saved_study:
                 render_ai_result_bubble(saved_study[0], saved_study[1])
 
             active_quiz = st.session_state.get("active_quizzes", {}).get(file_token)

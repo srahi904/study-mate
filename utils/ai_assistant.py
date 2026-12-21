@@ -10,6 +10,7 @@ except ImportError:  # pragma: no cover
     genai = None
 
 from utils.local_ai import (
+    generate_flashcards,
     generate_interactive_quiz,
     local_answer_question,
     local_explain_concept,
@@ -251,3 +252,12 @@ def create_interactive_quiz(
 ) -> list[dict]:
     """Generate structured MCQ objects for interactive quiz mode."""
     return generate_interactive_quiz(pages, filename=filename, num_questions=num_questions)
+
+
+def create_flashcards(
+    pages: list[dict],
+    filename: str = "document.pdf",
+    limit: int = 8,
+) -> list[dict]:
+    """Generate structured flashcard objects for interactive card UI."""
+    return generate_flashcards(pages, filename=filename, limit=limit)

@@ -483,6 +483,108 @@ def inject_custom_styles() -> None:
             border: 1px solid rgba(129, 140, 248, 0.42);
         }
 
+        /* Interactive Flashcard Grid & Flip Cards */
+        .flashcard-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+            gap: 1rem;
+            margin-top: 0.85rem;
+        }
+
+        .flashcard {
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            padding: 1.25rem 1.35rem;
+            border-radius: 24px;
+            background: linear-gradient(155deg var(--in-oklab), rgba(26, 39, 68, 0.84), rgba(14, 22, 42, 0.9));
+            border: 1px solid rgba(129, 140, 248, 0.28);
+            box-shadow:
+                0 16px 36px rgba(2, 6, 23, 0.44),
+                inset 0 1px 0 rgba(255, 255, 255, 0.08);
+            transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.22s ease, box-shadow 0.22s ease;
+        }
+
+        .flashcard:hover {
+            transform: translateY(-3px);
+            border-color: rgba(34, 211, 238, 0.5);
+            box-shadow:
+                0 22px 44px rgba(2, 6, 23, 0.55),
+                0 0 0 1px rgba(99, 102, 241, 0.22);
+        }
+
+        .flashcard-top {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 0.5rem;
+            margin-bottom: 0.85rem;
+        }
+
+        .flashcard-num {
+            padding: 0.26rem 0.78rem;
+            border-radius: 9999px;
+            font-size: 0.76rem;
+            font-weight: 700;
+            color: #e0e7ff;
+            background: linear-gradient(120deg var(--in-oklab), rgba(99, 102, 241, 0.42), rgba(6, 182, 212, 0.3));
+            border: 1px solid rgba(129, 140, 248, 0.45);
+        }
+
+        .flashcard-cite {
+            padding: 0.24rem 0.7rem;
+            border-radius: 9999px;
+            font-size: 0.73rem;
+            font-weight: 600;
+            color: var(--text-secondary);
+            background: rgba(15, 23, 42, 0.72);
+            border: 1px solid rgba(148, 163, 184, 0.22);
+        }
+
+        .flashcard-front {
+            font-size: 1rem;
+            font-weight: 700;
+            line-height: 1.5;
+            color: #f8fafc;
+            margin-bottom: 1rem;
+        }
+
+        .flashcard-flip {
+            border-radius: 16px;
+            background: rgba(15, 23, 42, 0.65);
+            border: 1px solid rgba(148, 163, 184, 0.2);
+            overflow: hidden;
+        }
+
+        .flashcard-flip summary {
+            list-style: none;
+            cursor: pointer;
+            padding: 0.58rem 0.95rem;
+            font-size: 0.84rem;
+            font-weight: 700;
+            color: #67e8f9;
+            text-align: center;
+            background: rgba(6, 182, 212, 0.12);
+            transition: background-color 0.18s ease;
+        }
+
+        .flashcard-flip summary::-webkit-details-marker {
+            display: none;
+        }
+
+        .flashcard-flip summary:hover {
+            background: rgba(6, 182, 212, 0.22);
+        }
+
+        .flashcard-back {
+            padding: 0.85rem 1rem;
+            font-size: 0.9rem;
+            line-height: 1.6;
+            color: #d1fae5;
+            background: rgba(16, 185, 129, 0.1);
+            border-top: 1px solid rgba(52, 211, 153, 0.28);
+        }
+
         /* Status & metadata bubble pills */
         .status-bubble {
             display: flex;

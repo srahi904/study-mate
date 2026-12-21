@@ -190,3 +190,38 @@ def render_quiz_result_card(index: int, result: dict) -> None:
         """,
         unsafe_allow_html=True,
     )
+
+
+def render_flashcards(cards: list[dict]) -> None:
+    """Render study flashcards as interactive click-to-reveal glass cards."""
+    if not cards:
+        st.info("Not enough extractable text to generate flashcards from this PDF.")
+        return
+
+    total = len(cards)
+    card_html_parts: list[str] = ['<div class="flashcard-grid">']
+    for c in cards:
+        front = html.escape(c["front"])
+        back = html.escape(c["back"])
+        fname = html.escape(c["filename"])
+        page = c["page"]
+        idx = c["index"]
+        card_html_parts.append(
+            f"""
+            <div class="flashcard">
+                <div>
+                    <div class="flashcard-top">
+                        <span class="flashcard-num">Card {idx} / {total}</span>
+                        <span class="flashcard-cite">{fname} • P{page}</span>
+                    </div>
+                    <div class="flashcard-front">{front}</div>
+                </div>
+                <details class="flashcard-flip">
+                    <summary>🔄 Reveal Answer</summary>
+                    <div class="flashcard-back">{back}</div>
+                </details>
+            </div>
+            """
+        )
+    card_html_parts.append("</div>")
+    st.markdown("".join(card_html_parts), unsafe_allow_html=True)
