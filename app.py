@@ -1,28 +1,30 @@
+import sys
+from pathlib import Path
+
+ROOT_DIR = Path(__file__).resolve().parent
+if str(ROOT_DIR) not in sys.path:
+    sys.path.insert(0, str(ROOT_DIR))
+
 import streamlit as st
 
-from ui import (
+from ui.components import (
     format_file_size,
-    inject_custom_styles,
     render_ai_result_bubble,
     render_hero,
     render_page_bubble,
     render_page_jump_pills,
     render_status_bubble,
 )
-from utils import (
+from ui.styles import inject_custom_styles
+from utils.ai_assistant import (
     ask_pdf_question,
     create_interactive_quiz,
     explain_pdf_concept,
-    export_as_json,
-    export_as_markdown,
-    export_as_txt,
-    extract_text_from_pdf,
-    get_pdf_page_count,
-    get_progress_summary,
-    init_db,
     run_study_tool,
-    save_quiz_attempt,
 )
+from utils.exporters import export_as_json, export_as_markdown, export_as_txt
+from utils.pdf_extractor import extract_text_from_pdf, get_pdf_page_count
+from utils.progress_db import get_progress_summary, init_db, save_quiz_attempt
 
 st.set_page_config(
     page_title="AI StudyMate — PDF Reader & Learning Companion",
