@@ -11,26 +11,32 @@ from ui import (
 )
 from utils import (
     ask_pdf_question,
+    create_interactive_quiz,
+    explain_pdf_concept,
     export_as_json,
     export_as_markdown,
     export_as_txt,
     extract_text_from_pdf,
     get_pdf_page_count,
+    get_progress_summary,
+    init_db,
     run_study_tool,
+    save_quiz_attempt,
 )
 
 st.set_page_config(
-    page_title="AI PDF Reader",
+    page_title="AI StudyMate — PDF Reader & Learning Companion",
     page_icon="📄",
     layout="wide",
     initial_sidebar_state="collapsed",
 )
 
+init_db()
 inject_custom_styles()
 render_hero()
 
 uploaded_files = st.file_uploader(
-    "Upload your PDF(s)",
+    "Upload your study PDF(s)",
     type=["pdf"],
     accept_multiple_files=True,
 )
@@ -83,7 +89,7 @@ if uploaded_files:
         )
 
     if extract_clicked:
-        with st.spinner("Extracting pages..."):
+        with st.spinner("Extracting & indexing pages..."):
             extracted = extract_text_from_pdf(
                 active_file,
                 mode=mode_key,
@@ -91,10 +97,13 @@ if uploaded_files:
                 end_page=end_page,
             )
             st.session_state.setdefault("docs", {})[file_token] = extracted
-            st.session_state.setdefault("chats", {}).setdefault(file_token, [])
+            st.session_state.setdefault("docs_by_name", {})[active_file.name] = extracted
+            st.session_state.setdefault("chat_pairs", {}).setdefault(file_token, [])
             st.session_state.setdefault("study_results", {}).pop(file_token, None)
+            st.session_state.setdefault("active_quizzes", {}).pop(file_token, None)
 
     extracted_data = st.session_state.get("docs", {}).get(file_token)
+    docs_by_name = st.session_state.get("docs_by_name", {})
 
     if not extracted_data:
         render_status_bubble(
@@ -118,8 +127,13 @@ if uploaded_files:
             ],
         )
 
-        tab_reader, tab_chat, tab_study = st.tabs(
-            ["📄 Document Reader", "💬 AI Chat Q&A", "🧠 AI Study Tools"]
+        tab_reader, tab_chat, tab_study, tab_progress = st.tabs(
+            [
+                "📄 Document Reader",
+                "💬 AI Chat Q&A",
+                "🧠 Study & Quiz",
+                "📊 Progress Tracker",
+            ]
         )
 
         with tab_reader:
@@ -171,9 +185,15 @@ if uploaded_files:
                     render_page_bubble(page_data, search_query)
 
         with tab_chat:
-            col_engine, col_clear = st.columns([3, 1], vertical_alignment="center")
+            col_engine, col_scope, col_clear = st.columns([2, 1.5, 1], vertical_alignment="center")
             with col_engine:
-                st.caption("🤖 AI Engine: **Built-in Local AI (Offline)**")
+                st.caption("🤖 AI Engine: **Built-in Local AI (Grounded)**")
+            with col_scope:
+                search_all = st.checkbox(
+                    "Search all extracted PDFs",
+                    value=len(docs_by_name) > 1,
+                    disabled=len(docs_by_name) <= 1,
+                )
 
             chat_pairs = st.session_state.setdefault("chat_pairs", {}).setdefault(file_token, [])
             with col_clear:
@@ -181,10 +201,15 @@ if uploaded_files:
                     st.session_state["chat_pairs"][file_token] = []
                     st.rerun()
 
-            question = st.chat_input("Ask anything about this PDF...")
+            question = st.chat_input("Ask anything about your PDF(s)...")
             if question:
-                with st.spinner("Searching PDF with Local AI..."):
-                    answer = ask_pdf_question(extracted_data, question)
+                with st.spinner("Searching chunks with Local AI..."):
+                    answer = ask_pdf_question(
+                        extracted_data,
+                        question,
+                        filename=active_file.name,
+                        docs_map=docs_by_name if search_all and docs_by_name else None,
+                    )
                 chat_pairs.insert(0, {"question": question, "answer": answer})
                 st.rerun()
 
@@ -195,24 +220,139 @@ if uploaded_files:
                     st.markdown(pair["answer"])
 
         with tab_study:
-            st.caption("🤖 AI Engine: **Built-in Local AI (Offline)**")
+            st.caption("🤖 AI Engine: **Built-in Local AI (Grounded Study Companion)**")
+
             tools = [
                 ("📝 Summarize", "Summarize PDF"),
                 ("🎯 Key Points", "Key Points & Formulas"),
                 ("🗂 Flashcards", "Flashcards"),
-                ("❓ Quiz MCQs", "Quiz MCQs"),
+                ("✍️ Short Q&A", "Short-Answer Questions"),
             ]
             cols = st.columns(len(tools))
             for col, (btn_label, tool_name) in zip(cols, tools):
                 with col:
-                    if st.button(btn_label, key=f"tool_{tool_name}"):
+                    if st.button(btn_label, key=f"tool_{tool_name}", use_container_width=True):
                         with st.spinner(f"Generating {tool_name}..."):
-                            result = run_study_tool(extracted_data, tool_name)
+                            result = run_study_tool(
+                                extracted_data,
+                                tool_name,
+                                filename=active_file.name,
+                            )
                             st.session_state.setdefault("study_results", {})[file_token] = (
                                 tool_name,
                                 result,
                             )
 
+            col_concept_in, col_concept_btn = st.columns([3, 1], vertical_alignment="bottom")
+            with col_concept_in:
+                concept_query = st.text_input(
+                    "Explain a tough concept simply with examples",
+                    placeholder="e.g., Pumping Lemma, DFA Minimization...",
+                    key=f"concept_in_{file_token}",
+                ).strip()
+            with col_concept_btn:
+                if st.button("💡 Explain", key=f"explain_btn_{file_token}", use_container_width=True):
+                    if concept_query:
+                        explanation = explain_pdf_concept(
+                            extracted_data,
+                            concept_query,
+                            filename=active_file.name,
+                            docs_map=docs_by_name if len(docs_by_name) > 1 else None,
+                        )
+                        st.session_state.setdefault("study_results", {})[file_token] = (
+                            f"Simple Explanation: {concept_query}",
+                            explanation,
+                        )
+
             saved_study = st.session_state.get("study_results", {}).get(file_token)
             if saved_study:
                 render_ai_result_bubble(saved_study[0], saved_study[1])
+
+            st.divider()
+            col_q_hdr, col_q_btn = st.columns([3, 1], vertical_alignment="center")
+            with col_q_hdr:
+                st.subheader("❓ Interactive Practice Quiz (Saved to Progress)")
+            with col_q_btn:
+                if st.button("🎲 New Quiz", key=f"new_quiz_{file_token}", use_container_width=True):
+                    quiz_items = create_interactive_quiz(
+                        extracted_data, filename=active_file.name, num_questions=5
+                    )
+                    st.session_state.setdefault("active_quizzes", {})[file_token] = quiz_items
+                    st.session_state.pop(f"quiz_submitted_{file_token}", None)
+
+            quiz_items = st.session_state.get("active_quizzes", {}).get(file_token)
+            if quiz_items:
+                with st.form(key=f"quiz_form_{file_token}"):
+                    user_choices: list[str | None] = []
+                    for i, q in enumerate(quiz_items):
+                        st.markdown(f"**Q{i + 1}.** {q['question']} *({q['filename']} — Page {q['page']})*")
+                        choice = st.radio(
+                            f"Select answer for Q{i + 1}",
+                            q["options"],
+                            index=None,
+                            key=f"q_radio_{file_token}_{i}",
+                            label_visibility="collapsed",
+                        )
+                        user_choices.append(choice)
+                    submitted = st.form_submit_button("✅ Submit Quiz & Save Score", use_container_width=True)
+
+                if submitted:
+                    results_payload = []
+                    for q, choice in zip(quiz_items, user_choices):
+                        is_correct = choice == q["answer"]
+                        results_payload.append(
+                            {
+                                "topic": q["topic"],
+                                "is_correct": is_correct,
+                                "question": q["question"],
+                                "chosen": choice,
+                                "answer": q["answer"],
+                                "explanation": q["explanation"],
+                                "page": q["page"],
+                                "filename": q["filename"],
+                            }
+                        )
+                    save_quiz_attempt(active_file.name, results_payload)
+                    st.session_state[f"quiz_submitted_{file_token}"] = results_payload
+
+                saved_submission = st.session_state.get(f"quiz_submitted_{file_token}")
+                if saved_submission:
+                    correct_cnt = sum(1 for r in saved_submission if r["is_correct"])
+                    total_cnt = len(saved_submission)
+                    render_status_bubble(
+                        f"✓ Quiz Saved to SQLite: {correct_cnt}/{total_cnt} Correct",
+                        [f"🎯 {round((correct_cnt / total_cnt) * 100, 1)}% Score"],
+                    )
+                    for i, r in enumerate(saved_submission, start=1):
+                        icon = "✅" if r["is_correct"] else "❌"
+                        st.markdown(
+                            f"{icon} **Q{i} ({r['topic']}):** Your answer: `{r['chosen'] or 'None'}` | "
+                            f"Correct: `{r['answer']}` — *{r['explanation']}* **[{r['filename']} — Page {r['page']}]**"
+                        )
+
+        with tab_progress:
+            summary = get_progress_summary()
+            render_status_bubble(
+                "📊 Learning Progress Tracker (SQLite)",
+                [
+                    f"📝 {summary['total_quizzes']} Quizzes",
+                    f"📈 {summary['avg_score']}% Avg",
+                    f"🏆 {summary['best_score']}% Best",
+                ],
+            )
+
+            if summary["total_quizzes"] == 0:
+                st.info("No quiz attempts saved yet. Take an Interactive Quiz in the **Study & Quiz** tab to track your scores and weak topics!")
+            else:
+                st.subheader("⚠️ Weak Areas to Practice")
+                if not summary["weak_topics"]:
+                    st.success("No weak topics recorded yet — great accuracy!")
+                else:
+                    for wt in summary["weak_topics"]:
+                        st.markdown(
+                            f"- **{wt['topic']}** — Accuracy: **{wt['accuracy']}%** "
+                            f"({wt['mistakes']} mistake(s) across {wt['attempts']} question(s))"
+                        )
+
+                st.subheader("🕒 Recent Quiz Attempts")
+                st.dataframe(summary["recent_attempts"], use_container_width=True, hide_index=True)
