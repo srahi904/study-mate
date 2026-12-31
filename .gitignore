@@ -5,4 +5,5 @@ __pycache__/
 _pycache_/
 *.pyc
 data/
-c
+chroma_db/
+*.db

@@ -1,62 +1,62 @@
-# 📄 AI PDF Reader
+# AI StudyMate
 
-An AI-powered PDF Reader that makes reading and understanding PDF documents easier and more interactive. It helps users explore document content and get relevant information without manually searching through multiple pages.
+An interactive, source-backed **Document Q&A + Learning Companion** built with **Python, Streamlit, PyPDF/PyMuPDF, ChromaDB, HuggingFace Embeddings, Gemini/Groq LLMs, and SQLite**.
 
-## 🚀 Features
+## Features
+- **Document Preview & Export:** Page-indexed PDF viewer with keyword highlighting, page jump chips, and `.md`, `.txt`, and `.json` exports.
+- **Grounded Chat Q&A (`RAG`):** Retrieves top matching chunks from persistent **ChromaDB** (`all-MiniLM-L6-v2` embeddings) and answers strictly from uploaded notes with source page citations (or returns `"Sorry, this is not in the uploaded notes."`).
+- **Batched Summaries & Study Tools:** Full-PDF batched summarization (`Overview`, `Key Points`, `Important Terms`), `Flashcards`, `Short Q&A`, and plain-language concept explanations.
+- **Interactive MCQ Quiz:** Validated JSON quiz generation with no preselected options, instant grading, explanations, page numbers, and duplicate-submit protection.
+- **Progress Dashboard (`SQLite`):** Tracks total attempts, average/best score, score history chart, recent attempts, and most frequent weak topics in `studymate.db`.
 
-- Upload and read PDF documents.
-- Extract text from PDF files.
-- Ask questions related to PDF content.
-- Get AI-generated responses based on document information.
-- Simplify document reading and information retrieval.
+## Project Structure
+```text
+├── app.py                  # Streamlit UI (Sidebar + Reader, Chat, Summary, Quiz, Progress)
+├── src/
+│   ├── config.py           # Loads API keys & model names from .env
+│   ├── pdf_processor.py    # pypdf page-by-page extraction & 800-char chunking
+│   ├── vector_store.py     # ChromaDB (./chroma_db) + all-MiniLM-L6-v2 embeddings
+│   ├── llm.py              # Gemini / Groq generate() with rate-limit handling
+│   ├── rag.py              # Grounded answer(question, doc_id) retrieval + prompting
+│   ├── summary.py          # Batched whole-PDF summarization
+│   ├── quiz.py             # Validated MCQ generator with retry
+│   └── db.py               # SQLite studymate.db (attempts & weak_topics)
+├── ui/
+│   ├── styles.py           # Minimal warm-stone CSS & spring animations
+│   └── components.py       # Reusable cards, chat bubbles, flashcards, charts
+├── .streamlit/config.toml  # Light warm-neutral Streamlit theme
+├── requirements.txt
+└── .env.example
+```
 
-## 🛠️ Technologies Used
+## Setup & Run Locally
 
-- Python
--- Streamlit / Gradio
-- Pandas
-- Scikit-learn
-- Sentence Transformers
-
-## ⚙️ Installation
-
-1. Clone the repository:
-
-   https://github.com/rainy960/AI-PDF-READER.git
-
-2. Navigate to the project directory:
-
-   ```bash
-   cd AI-PDF-Reader
+1. **Create and activate a virtual environment:**
+   ```powershell
+   python -m venv .venv
+   .\.venv\Scripts\Activate.ps1
    ```
 
-3. Install dependencies:
-
-   ```bash
+2. **Install dependencies:**
+   ```powershell
    pip install -r requirements.txt
    ```
 
-# AI PDF Reader
+3. **Configure `.env`:**
+   ```powershell
+   copy .env.example .env
+   ```
+   Open `.env` and add your `GEMINI_API_KEY` (or `GROQ_API_KEY` with `LLM_PROVIDER=groq`).
 
-🚀 **Live Demo:** [Click Here to Open AI PDF Reader](https://appliedaiday1-srjau45wdppb7jdc5xbxvf.streamlit.app/)
+4. **Run the app:**
+   ```powershell
+   streamlit run app.py
+   ```
 
-An AI-powered PDF Assistant that helps users understand, summarize, and interact with PDF documents.
-   
-
-## 💡 How It Works
-
-1. Upload a PDF document.
-2. The application extracts text from the document.
-3. Ask questions about the uploaded PDF.
-4. Receive AI-generated answers based on the document content.
-
-## 🔮 Future Improvements
-
-- Support for multiple PDF uploads.
-- Improved answer accuracy.
-- Chat history and document management.
-- Support for additional document formats.
-
-## 👩‍💻 Author
-
-**Tamanna Arya**
+5. **Run verification tests:**
+   ```powershell
+   python tests\test_pdf_processor.py
+   python tests\test_vector_store.py
+   python tests\test_rag.py
+   python tests\test_full_flow.py
+   ```

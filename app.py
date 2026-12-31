@@ -7,446 +7,543 @@ if str(ROOT_DIR) not in sys.path:
 
 import streamlit as st
 
-from ui.components import (
+from backend.config import get_settings
+from backend.db import get_progress_summary, init_db, save_quiz_attempt
+from backend.exporters import export_as_json, export_as_markdown, export_as_txt
+from backend.pdf_processor import extract_and_chunk, extract_pages, get_page_count
+from backend.quiz import generate_flashcards, generate_mcq_quiz
+from backend.rag import answer as rag_answer
+from backend.summary import generate_study_content, summarize_pages
+from backend.vector_store import build_index, make_doc_id
+from frontend.components import (
     format_file_size,
-    render_ai_result_bubble,
+    render_chat_bubble,
     render_flashcards,
-    render_hero,
+    render_metric_card,
     render_page_bubble,
     render_page_jump_pills,
-    render_quiz_attempt_card,
     render_quiz_question_card,
     render_quiz_result_card,
-    render_status_bubble,
-    render_weak_topic_card,
+    render_recent_attempts_card,
+    render_score_history_chart,
+    render_sidebar_file_card,
+    render_sidebar_wordmark,
+    render_slim_header,
+    render_weak_topics_card,
 )
-from ui.styles import inject_custom_styles
-from utils.ai_assistant import (
-    ask_pdf_question,
-    clear_api_key_locally,
-    create_flashcards,
-    create_interactive_quiz,
-    explain_pdf_concept,
-    has_api_key,
-    run_study_tool,
-    save_api_key_locally,
-)
-from utils.exporters import export_as_json, export_as_markdown, export_as_txt
-from utils.pdf_extractor import extract_text_from_pdf, get_pdf_page_count
-from utils.progress_db import get_progress_summary, init_db, save_quiz_attempt
+from frontend.styles import inject_custom_styles
 
 st.set_page_config(
-    page_title="AI StudyMate — PDF Reader & Learning Companion",
-    page_icon="📄",
+    page_title="AI StudyMate",
     layout="wide",
-    initial_sidebar_state="collapsed",
+    initial_sidebar_state="expanded",
 )
+
+
+@st.cache_data(show_spinner=False, max_entries=16)
+def cached_page_count(pdf_bytes: bytes) -> int:
+    return get_page_count(pdf_bytes)
+
+
+@st.cache_data(show_spinner=False, max_entries=16)
+def cached_extract_pages(pdf_bytes: bytes, mode: str) -> list[dict]:
+    return extract_pages(pdf_bytes, mode=mode)
+
 
 if not st.session_state.get("db_initialized"):
     init_db()
     st.session_state["db_initialized"] = True
 
+settings = get_settings()
 inject_custom_styles()
-render_hero()
+
+# ==================== SIDEBAR ====================
+with st.sidebar:
+    render_sidebar_wordmark()
+
+    uploaded_files = st.file_uploader(
+        "Upload PDF",
+        type=["pdf"],
+        accept_multiple_files=True,
+        label_visibility="collapsed",
+    )
+
+    extract_clicked = st.button(
+        "Extract Text",
+        type="primary",
+        use_container_width=True,
+        disabled=not bool(uploaded_files),
+    )
+
+    active_file = None
+    pdf_bytes = b""
+    total_pdf_pages = 0
+    file_token = ""
+
+    if uploaded_files:
+        file_map = {f"{f.name} ({format_file_size(f.size)})": f for f in uploaded_files}
+        selected_label = (
+            list(file_map.keys())[0]
+            if len(file_map) == 1
+            else st.selectbox("Active PDF", list(file_map.keys()), label_visibility="collapsed")
+        )
+        active_file = file_map[selected_label]
+        pdf_bytes = active_file.getvalue()
+        total_pdf_pages = cached_page_count(pdf_bytes)
+        file_token = f"{active_file.name}:{active_file.size}"
+        doc_id = make_doc_id(pdf_bytes)
+
+        # Auto-index on upload (skips automatically if doc_id is already in ./chroma_db)
+        if doc_id not in st.session_state.setdefault("indexed_doc_ids", set()):
+            upload_chunks = extract_and_chunk(pdf_bytes, source_name=active_file.name)
+            if upload_chunks:
+                build_index(upload_chunks, doc_id)
+                st.session_state["indexed_doc_ids"].add(doc_id)
+                st.session_state.setdefault("doc_ids", {})[file_token] = doc_id
+            else:
+                st.session_state.setdefault("empty_pdf_flags", {})[file_token] = True
+
+        render_sidebar_file_card(
+            active_file.name,
+            format_file_size(active_file.size),
+            total_pdf_pages,
+        )
+
+    with st.expander("Extraction format", expanded=False):
+        fmt_choice = st.radio(
+            "Extraction format",
+            ["Markdown (Preserves headings)", "Plain text"],
+            index=1,
+            label_visibility="collapsed",
+        )
+    mode_key = "markdown" if fmt_choice.startswith("Markdown") else "text"
+
+    search_all = st.toggle("Search all PDFs", value=False)
+
+    if extract_clicked and active_file is not None:
+        with st.spinner("Extracting & indexing into ChromaDB..."):
+            chunks = extract_and_chunk(pdf_bytes, source_name=active_file.name)
+            if not chunks:
+                st.session_state.setdefault("empty_pdf_flags", {})[file_token] = True
+                st.session_state.get("docs", {}).pop(file_token, None)
+            else:
+                st.session_state.setdefault("empty_pdf_flags", {})[file_token] = False
+                extracted = cached_extract_pages(pdf_bytes, mode=mode_key)
+                build_index(chunks, doc_id)
+                st.session_state.setdefault("indexed_doc_ids", set()).add(doc_id)
+
+                st.session_state.setdefault("docs", {})[file_token] = extracted
+                st.session_state.setdefault("chunks", {})[file_token] = chunks
+                st.session_state.setdefault("doc_ids", {})[file_token] = doc_id
+                st.session_state.setdefault("docs_by_name", {})[active_file.name] = extracted
+                st.session_state.setdefault("chat_pairs", {}).setdefault(file_token, [])
+                st.session_state.setdefault("study_results", {}).pop(file_token, None)
+                st.session_state.setdefault("active_quizzes", {}).pop(file_token, None)
+                st.caption(f"Extracted {len(chunks)} chunks & indexed.")
 
 
-def render_ai_engine_selector(tab_id: str) -> str | None:
-    """Show active AI mode (Built-in Local AI by default, optional Gemini Cloud AI)."""
-    saved_key = st.session_state.get("gemini_api_key", "").strip()
-    using_cloud = has_api_key(saved_key)
+# ==================== MAIN CONTENT ====================
+if not active_file:
+    render_slim_header("No document selected", "Waiting for PDF")
+    st.markdown(
+        '<div class="sm-card" style="text-align:center;padding:2rem 1.5rem;">'
+        '<div style="font-size:0.98rem;font-weight:700;margin-bottom:0.4rem;">Welcome to AI StudyMate</div>'
+        '<div style="font-size:0.85rem;color:#6F6E69;line-height:1.6;max-width:520px;margin:0 auto;">'
+        "Upload a study PDF from the sidebar and click <strong>Extract Text</strong> to start reading, "
+        "asking source-backed questions, generating summaries &amp; flashcards, and tracking your quiz progress."
+        "</div>"
+        "</div>",
+        unsafe_allow_html=True,
+    )
+    st.stop()
 
-    if using_cloud:
-        col_lbl, col_reset = st.columns([3, 1], vertical_alignment="center")
-        with col_lbl:
-            st.caption("⚡ AI Engine: **Gemini Cloud AI + FAISS** *(with Local AI fallback)*")
-        with col_reset:
-            if st.button("Use Local AI", key=f"use_local_{tab_id}", use_container_width=True):
-                st.session_state.pop("gemini_api_key", None)
-                clear_api_key_locally()
-                st.rerun()
-        return saved_key or None
+extracted_data = st.session_state.get("docs", {}).get(file_token)
+active_doc_id = st.session_state.get("doc_ids", {}).get(file_token)
+all_doc_ids = list(st.session_state.get("doc_ids", {}).values())
 
-    st.caption("🤖 AI Engine: **Built-in Local AI + FAISS** *(Offline — Default)*")
-    with st.expander("⚡ Optional: Add Gemini API Key for Cloud LLM + Dense Embeddings"):
-        entered = st.text_input(
-            "Gemini API Key (saved locally on localhost, never pushed to GitHub)",
-            type="password",
-            placeholder="Optional — paste Gemini API key...",
-            key=f"opt_key_{tab_id}",
-        ).strip()
-        if entered:
-            st.session_state["gemini_api_key"] = entered
-            save_api_key_locally(entered)
-            st.rerun()
-    return None
-
-uploaded_files = st.file_uploader(
-    "Upload your study PDF(s)",
-    type=["pdf"],
-    accept_multiple_files=True,
+render_slim_header(
+    active_file.name,
+    "Ready" if extracted_data else "Click Extract Text in sidebar",
 )
 
-if uploaded_files:
-    file_map = {f"{f.name} ({format_file_size(f.size)})": f for f in uploaded_files}
-    selected_label = (
-        list(file_map.keys())[0]
-        if len(file_map) == 1
-        else st.selectbox("Active PDF document", list(file_map.keys()))
+if st.session_state.get("empty_pdf_flags", {}).get(file_token):
+    st.warning(
+        "This PDF appears to be empty or a scanned image with no extractable text. "
+        "Please upload a text-based PDF."
     )
-    active_file = file_map[selected_label]
-    total_pdf_pages = get_pdf_page_count(active_file)
-    file_token = f"{active_file.name}:{active_file.size}"
+    st.stop()
 
-    col_mode, col_start, col_end, col_btn = st.columns(
-        [2.2, 1, 1, 1.4], vertical_alignment="bottom"
+if not extracted_data:
+    st.markdown(
+        '<div class="sm-card" style="text-align:center;padding:1.6rem 1.5rem;">'
+        '<div style="font-size:0.88rem;color:#6F6E69;">'
+        f"Loaded <strong>{active_file.name}</strong> ({total_pdf_pages} pages). "
+        "Click <strong>Extract Text</strong> in the sidebar to index this document."
+        "</div>"
+        "</div>",
+        unsafe_allow_html=True,
     )
-    with col_mode:
-        extract_mode = st.selectbox(
-            "Extraction format",
-            ["Plain Text", "Formatted Markdown (pymupdf4llm)"],
-        )
-    with col_start:
-        start_page = int(
-            st.number_input(
-                "From page",
-                min_value=1,
-                max_value=total_pdf_pages,
-                value=1,
-                step=1,
-            )
-        )
-    with col_end:
-        end_page = int(
-            st.number_input(
-                "To page",
-                min_value=1,
-                max_value=total_pdf_pages,
-                value=total_pdf_pages,
-                step=1,
-            )
-        )
+    st.stop()
 
-    mode_key = "markdown" if extract_mode.startswith("Formatted") else "text"
+total_extracted = len(extracted_data)
+base_name = active_file.name.rsplit(".", 1)[0]
 
-    with col_btn:
-        extract_clicked = st.button(
-            "✨ Extract Text", type="primary", use_container_width=True
-        )
+active_nav = st.radio(
+    "Navigation",
+    ["Reader", "Chat", "Summary", "Quiz", "Progress"],
+    horizontal=True,
+    label_visibility="collapsed",
+    key="main_nav_tab",
+)
 
-    if extract_clicked:
-        with st.spinner("Extracting & indexing pages..."):
-            extracted = extract_text_from_pdf(
-                active_file,
-                mode=mode_key,
-                start_page=start_page,
-                end_page=end_page,
-            )
-            st.session_state.setdefault("docs", {})[file_token] = extracted
-            st.session_state.setdefault("docs_by_name", {})[active_file.name] = extracted
-            st.session_state.setdefault("chat_pairs", {}).setdefault(file_token, [])
-            st.session_state.setdefault("study_results", {}).pop(file_token, None)
-            st.session_state.setdefault("active_quizzes", {}).pop(file_token, None)
-
-    extracted_data = st.session_state.get("docs", {}).get(file_token)
-    docs_by_name = st.session_state.get("docs_by_name", {})
-
-    if not extracted_data:
-        render_status_bubble(
-            f"✓ Loaded: {active_file.name}",
-            [
-                f"📦 {format_file_size(active_file.size)}",
-                f"📑 {total_pdf_pages} total pages",
-            ],
-        )
-    else:
-        total_extracted = len(extracted_data)
-        total_chars = sum(len(p["text"]) for p in extracted_data)
-        base_name = active_file.name.rsplit(".", 1)[0]
-
-        render_status_bubble(
-            f"✓ {active_file.name} — Ready",
-            [
-                f"📦 {format_file_size(active_file.size)}",
-                f"📑 {total_extracted}/{total_pdf_pages} pages",
-                f"🔤 {total_chars:,} chars",
-            ],
-        )
-
-        tab_reader, tab_chat, tab_study, tab_progress = st.tabs(
-            [
-                "📄 Document Reader",
-                "💬 AI Chat Q&A",
-                "🧠 Study & Quiz",
-                "📊 Progress Tracker",
-            ]
-        )
-
-        with tab_reader:
-            search_query = st.text_input(
-                "Filter pages by keyword",
-                placeholder="Type a keyword to filter & highlight...",
-                label_visibility="collapsed",
-            ).strip()
-
-            col_txt, col_md, col_json = st.columns(3)
-            with col_txt:
-                st.download_button(
-                    "⬇ Export .txt",
-                    data=export_as_txt(extracted_data),
-                    file_name=f"{base_name}_extracted.txt",
-                    mime="text/plain",
+# ==================== TAB 1: READER ====================
+if active_nav == "Reader":
+    @st.fragment
+    def render_reader_fragment() -> None:
+        col_search, col_export = st.columns([4, 1], vertical_alignment="center")
+        with col_search:
+            search_query = (
+                st.text_input(
+                    "Search within document",
+                    type="search",
+                    live=True,
+                    placeholder="Search within document...",
+                    key=f"reader_search_{file_token}",
+                    label_visibility="collapsed",
                 )
-            with col_md:
+                or ""
+            ).strip()
+        with col_export:
+            with st.popover("Export", use_container_width=True):
                 st.download_button(
-                    "⬇ Export .md",
+                    "Export as Markdown (.md)",
                     data=export_as_markdown(extracted_data, title=base_name),
                     file_name=f"{base_name}_extracted.md",
                     mime="text/markdown",
+                    use_container_width=True,
                 )
-            with col_json:
                 st.download_button(
-                    "⬇ Export .json",
+                    "Export as Text (.txt)",
+                    data=export_as_txt(extracted_data),
+                    file_name=f"{base_name}_extracted.txt",
+                    mime="text/plain",
+                    use_container_width=True,
+                )
+                st.download_button(
+                    "Export as JSON (.json)",
                     data=export_as_json(extracted_data, active_file.name),
                     file_name=f"{base_name}_extracted.json",
                     mime="application/json",
+                    use_container_width=True,
                 )
 
-            filtered_pages = [
-                p
-                for p in extracted_data
-                if not search_query or search_query.lower() in p["text"].lower()
-            ]
+        filtered_pages = [
+            p
+            for p in extracted_data
+            if not search_query or search_query.lower() in p["text"].lower()
+        ]
+        render_page_jump_pills(filtered_pages)
+        if not filtered_pages:
+            st.info("No pages matched your search.")
+        else:
+            for idx, page_data in enumerate(filtered_pages):
+                render_page_bubble(page_data, search_query, index=idx)
 
-            render_page_jump_pills(filtered_pages)
+    render_reader_fragment()
 
-            if not filtered_pages:
-                st.info("No pages matched your filter keyword.")
-            else:
-                st.markdown(
-                    f'<div class="results-summary"><span>Showing {len(filtered_pages)} of {total_extracted} extracted pages</span></div>',
-                    unsafe_allow_html=True,
-                )
-                for page_data in filtered_pages:
-                    render_page_bubble(page_data, search_query)
+# ==================== TAB 2: CHAT ====================
+elif active_nav == "Chat":
+    chat_pairs = st.session_state.setdefault("chat_pairs", {}).setdefault(file_token, [])
 
-        with tab_chat:
-            active_api_key = render_ai_engine_selector("chat")
-            col_scope, col_clear = st.columns([3, 1], vertical_alignment="center")
-            with col_scope:
-                search_all = st.checkbox(
-                    "Search all extracted PDFs",
-                    value=len(docs_by_name) > 1,
-                    disabled=len(docs_by_name) <= 1,
-                )
-
-            chat_pairs = st.session_state.setdefault("chat_pairs", {}).setdefault(file_token, [])
-            with col_clear:
-                if chat_pairs and st.button("🗑 Clear Chat", key="clear_chat_btn", use_container_width=True):
-                    st.session_state["chat_pairs"][file_token] = []
-                    st.rerun()
-
-            question = st.chat_input("Ask anything about your PDF(s)...")
-            if question:
-                with st.spinner("Searching FAISS index..."):
-                    answer = ask_pdf_question(
-                        extracted_data,
-                        question,
-                        filename=active_file.name,
-                        docs_map=docs_by_name if search_all and docs_by_name else None,
-                        api_key=active_api_key,
-                    )
-                chat_pairs.insert(0, {"question": question, "answer": answer})
+    with st.container(border=True):
+        col_chat_hdr, col_fallback, col_clear = st.columns([2.6, 1.8, 1], vertical_alignment="center")
+        with col_chat_hdr:
+            st.markdown(
+                '<div style="font-size:0.8rem;font-weight:500;color:#6F6E69;">Ask questions about your PDF</div>',
+                unsafe_allow_html=True,
+            )
+        with col_fallback:
+            allow_api_fallback = st.toggle(
+                "Web/API fallback",
+                value=False,
+                key="allow_api_fallback_toggle",
+                help="If not found in the uploaded PDF, answer using the LLM API.",
+            )
+        with col_clear:
+            if st.button("Clear chat", key="clear_chat_btn", use_container_width=True, disabled=not bool(chat_pairs)):
+                st.session_state["chat_pairs"][file_token] = []
                 st.rerun()
 
-            for pair in chat_pairs:
-                with st.chat_message("user"):
-                    st.markdown(pair["question"])
-                with st.chat_message("assistant"):
-                    st.markdown(pair["answer"])
+        st.markdown('<hr style="margin:0.4rem 0 0.6rem 0;border:none;border-top:1px solid #E7E5E0;"/>', unsafe_allow_html=True)
 
-        with tab_study:
-            study_api_key = render_ai_engine_selector("study")
+        with st.container(height=255, border=False):
+            if not chat_pairs:
+                st.markdown(
+                    '<div class="chat-empty-state">Start a conversation about your PDF.</div>',
+                    unsafe_allow_html=True,
+                )
+            else:
+                for pair in reversed(chat_pairs):
+                    render_chat_bubble("user", pair["question"])
+                    render_chat_bubble("assistant", pair["answer"])
 
-            tools = [
-                ("📝 Summarize", "Summarize PDF"),
-                ("🎯 Key Points", "Key Points & Formulas"),
-                ("🗂 Flashcards", "Flashcards"),
-                ("✍️ Short Q&A", "Short-Answer Questions"),
-            ]
-            cols = st.columns(len(tools) + 1)
-            for col, (btn_label, tool_name) in zip(cols[:-1], tools):
-                with col:
-                    if st.button(btn_label, key=f"tool_{tool_name}", use_container_width=True):
-                        if tool_name == "Flashcards":
-                            cards = create_flashcards(extracted_data, filename=active_file.name, limit=8)
-                            st.session_state.setdefault("flashcard_sets", {})[file_token] = cards
-                            st.session_state.setdefault("study_view", {})[file_token] = "flashcards"
-                        else:
-                            with st.spinner(f"Generating {tool_name}..."):
-                                result = run_study_tool(
-                                    extracted_data,
-                                    tool_name,
-                                    filename=active_file.name,
-                                    api_key=study_api_key,
-                                )
-                                st.session_state.setdefault("study_results", {})[file_token] = (
-                                    tool_name,
-                                    result,
-                                )
-                                st.session_state.setdefault("study_view", {})[file_token] = "tool"
+        st.markdown('<hr style="margin:0.5rem 0 0.65rem 0;border:none;border-top:1px solid #E7E5E0;"/>', unsafe_allow_html=True)
 
-            with cols[-1]:
-                if st.button("❓ New Quiz", key=f"new_quiz_{file_token}", use_container_width=True):
-                    quiz_items = create_interactive_quiz(
-                        extracted_data, filename=active_file.name, num_questions=5
-                    )
-                    seq = st.session_state.get("quiz_seq", 0) + 1
-                    st.session_state["quiz_seq"] = seq
-                    quiz_id = f"{file_token}:{seq}"
-                    st.session_state.setdefault("active_quizzes", {})[file_token] = {
-                        "id": quiz_id,
-                        "items": quiz_items,
-                    }
-                    st.session_state.pop(f"quiz_submitted_{file_token}", None)
-                    st.session_state.setdefault("study_view", {})[file_token] = "quiz"
-
-            col_concept_in, col_concept_btn = st.columns([3, 1], vertical_alignment="bottom")
-            with col_concept_in:
-                concept_query = st.text_input(
-                    "Explain a tough concept simply with examples",
-                    placeholder="e.g., Pumping Lemma, DFA Minimization...",
-                    key=f"concept_in_{file_token}",
+        with st.form("chat_box_form", clear_on_submit=True, border=False):
+            col_in, col_send = st.columns([5, 1.1], vertical_alignment="center")
+            with col_in:
+                question = st.text_input(
+                    "Ask a question",
+                    placeholder="Ask about a topic, formula, or specific page...",
+                    label_visibility="collapsed",
                 ).strip()
-            with col_concept_btn:
-                if st.button("💡 Explain", key=f"explain_btn_{file_token}", use_container_width=True):
-                    if concept_query:
-                        explanation = explain_pdf_concept(
-                            extracted_data,
-                            concept_query,
-                            filename=active_file.name,
-                            docs_map=docs_by_name if len(docs_by_name) > 1 else None,
-                            api_key=study_api_key,
-                        )
-                        st.session_state.setdefault("study_results", {})[file_token] = (
-                            f"Simple Explanation: {concept_query}",
-                            explanation,
-                        )
-                        st.session_state.setdefault("study_view", {})[file_token] = "tool"
+            with col_send:
+                send_clicked = st.form_submit_button("Send ↑", use_container_width=True)
 
-            active_view = st.session_state.get("study_view", {}).get(file_token)
-            saved_study = st.session_state.get("study_results", {}).get(file_token)
-            saved_cards = st.session_state.get("flashcard_sets", {}).get(file_token)
-            if active_view == "flashcards" and saved_cards is not None:
-                render_flashcards(saved_cards)
-            elif active_view == "tool" and saved_study:
-                render_ai_result_bubble(saved_study[0], saved_study[1])
-
-            active_quiz = st.session_state.get("active_quizzes", {}).get(file_token)
-            if isinstance(active_quiz, list):
-                active_quiz = {"id": f"{file_token}:0", "items": active_quiz}
-                st.session_state["active_quizzes"][file_token] = active_quiz
-            if active_view == "quiz" and active_quiz:
-                quiz_id = active_quiz["id"]
-                quiz_items = active_quiz["items"]
-                submitted_ids = st.session_state.setdefault("submitted_quiz_ids", set())
-                already_submitted = quiz_id in submitted_ids
-
-                if not already_submitted:
-                    with st.form(key=f"quiz_form_{quiz_id}"):
-                        st.markdown(
-                            f'<div class="quiz-banner">'
-                            f'<span>📝 {len(quiz_items)} Questions • Multiple Choice</span>'
-                            f'<span>Auto-graded &amp; saved once to SQLite</span>'
-                            f'</div>',
-                            unsafe_allow_html=True,
-                        )
-                        user_choices: list[str | None] = []
-                        for i, q in enumerate(quiz_items):
-                            render_quiz_question_card(
-                                i + 1, q["question"], q["topic"], q["filename"], q["page"]
-                            )
-                            choice = st.radio(
-                                f"Select answer for Q{i + 1}",
-                                q["options"],
-                                index=None,
-                                horizontal=True,
-                                key=f"q_radio_{quiz_id}_{i}",
-                                label_visibility="collapsed",
-                            )
-                            user_choices.append(choice)
-                        submitted = st.form_submit_button("✅ Submit Quiz & Save Score", use_container_width=True)
-
-                    if submitted and quiz_id not in submitted_ids:
-                        submitted_ids.add(quiz_id)
-                        results_payload = []
-                        for q, choice in zip(quiz_items, user_choices):
-                            results_payload.append(
-                                {
-                                    "topic": q["topic"],
-                                    "is_correct": choice == q["answer"],
-                                    "question": q["question"],
-                                    "chosen": choice,
-                                    "answer": q["answer"],
-                                    "explanation": q["explanation"],
-                                    "page": q["page"],
-                                    "filename": q["filename"],
-                                }
-                            )
-                        save_quiz_attempt(active_file.name, results_payload)
-                        st.session_state.pop("progress_cache", None)
-                        st.session_state[f"quiz_submitted_{file_token}"] = results_payload
-                        st.rerun()
-
-                saved_submission = st.session_state.get(f"quiz_submitted_{file_token}")
-                if already_submitted and saved_submission:
-                    correct_cnt = sum(1 for r in saved_submission if r["is_correct"])
-                    total_cnt = len(saved_submission)
-                    render_status_bubble(
-                        f"✓ Quiz Submitted & Saved: {correct_cnt}/{total_cnt} Correct",
-                        [
-                            f"🎯 {round((correct_cnt / total_cnt) * 100, 1)}% Score",
-                            "🔒 Duplicate submit locked",
-                        ],
+        if send_clicked and question:
+            with st.spinner("Searching ChromaDB & generating grounded answer..."):
+                try:
+                    target_ids = (
+                        all_doc_ids
+                        if (search_all and all_doc_ids)
+                        else ([active_doc_id] if active_doc_id else [])
                     )
-                    for i, r in enumerate(saved_submission, start=1):
-                        render_quiz_result_card(i, r)
+                    answer = rag_answer(
+                        question,
+                        target_ids,
+                        allow_general_fallback=allow_api_fallback,
+                    )
+                except Exception as exc:
+                    answer = f"Error: {exc}"
+            chat_pairs.insert(0, {"question": question, "answer": answer})
+            st.rerun()
 
-        with tab_progress:
-            summary = st.session_state.get("progress_cache")
-            if summary is None:
-                summary = get_progress_summary()
-                st.session_state["progress_cache"] = summary
-            quiz_word = "Quiz" if summary["total_quizzes"] == 1 else "Quizzes"
-            render_status_bubble(
-                "📊 Learning Progress Tracker (SQLite)",
-                [
-                    f"📝 {summary['total_quizzes']} {quiz_word}",
-                    f"📈 {summary['avg_score']}% Avg",
-                    f"🏆 {summary['best_score']}% Best",
-                ],
+# ==================== TAB 3: SUMMARY ====================
+elif active_nav == "Summary":
+    col_seg, col_gen = st.columns([4, 1], vertical_alignment="center")
+    with col_seg:
+        summary_mode = st.radio(
+            "Study Mode",
+            ["Summary", "Key Points", "Flashcards", "Short Q&A"],
+            horizontal=True,
+            label_visibility="collapsed",
+        )
+
+    with col_gen:
+        gen_clicked = st.button("Generate", type="primary", use_container_width=True)
+
+    if gen_clicked:
+        if summary_mode == "Flashcards":
+            with st.spinner("Generating flashcards..."):
+                try:
+                    cards = generate_flashcards(extracted_data, filename=active_file.name, limit=8)
+                    st.session_state.setdefault("flashcard_sets", {})[file_token] = cards
+                    st.session_state.setdefault("summary_view", {})[file_token] = "flashcards"
+                except Exception as exc:
+                    st.error(f"Error: {exc}")
+        elif summary_mode == "Summary":
+            with st.spinner("Generating summary..."):
+                try:
+                    result = summarize_pages(extracted_data, filename=active_file.name)
+                    st.session_state.setdefault("study_results", {})[file_token] = (
+                        "Document Summary",
+                        result,
+                    )
+                    st.session_state.setdefault("summary_view", {})[file_token] = "text"
+                except Exception as exc:
+                    st.error(f"Error: {exc}")
+        else:
+            tool_map = {
+                "Key Points": "Key Points & Formulas",
+                "Short Q&A": "Short-Answer Questions",
+            }
+            mapped_tool = tool_map[summary_mode]
+            with st.spinner(f"Generating {summary_mode}..."):
+                try:
+                    result = generate_study_content(
+                        extracted_data, mapped_tool, filename=active_file.name
+                    )
+                    st.session_state.setdefault("study_results", {})[file_token] = (
+                        summary_mode,
+                        result,
+                    )
+                    st.session_state.setdefault("summary_view", {})[file_token] = "text"
+                except Exception as exc:
+                    st.error(f"Error: {exc}")
+
+    active_sum_view = st.session_state.get("summary_view", {}).get(file_token)
+    saved_cards = st.session_state.get("flashcard_sets", {}).get(file_token)
+    saved_study = st.session_state.get("study_results", {}).get(file_token)
+
+    if active_sum_view == "flashcards" and saved_cards is not None:
+        render_flashcards(saved_cards)
+    elif active_sum_view == "text" and saved_study:
+        with st.container(border=True):
+            st.markdown(f"**{saved_study[0]}**")
+            st.markdown(saved_study[1])
+    else:
+        st.markdown(
+            '<div class="sm-card">'
+            '<div style="font-size:0.84rem;color:#6F6E69;">'
+            "Select a mode above and click <strong>Generate</strong> to create summaries, key points, flashcards, or short Q&amp;A."
+            "</div>"
+            "</div>",
+            unsafe_allow_html=True,
+        )
+
+# ==================== TAB 4: QUIZ ====================
+elif active_nav == "Quiz":
+    col_q_count, col_q_spacer, col_q_btn = st.columns([1.2, 2.8, 1.2], vertical_alignment="center")
+    with col_q_count:
+        q_count = st.selectbox("Questions", [3, 5], index=1, label_visibility="collapsed")
+    with col_q_btn:
+        new_quiz_clicked = st.button("New Quiz", key=f"new_quiz_{file_token}", use_container_width=True)
+
+    if new_quiz_clicked:
+        with st.spinner("Generating quiz..."):
+            try:
+                quiz_items = generate_mcq_quiz(
+                    extracted_data, filename=active_file.name, num_questions=int(q_count)
+                )
+                seq = st.session_state.get("quiz_seq", 0) + 1
+                st.session_state["quiz_seq"] = seq
+                quiz_id = f"{file_token}:{seq}"
+                st.session_state.setdefault("active_quizzes", {})[file_token] = {
+                    "id": quiz_id,
+                    "items": quiz_items,
+                }
+                st.session_state.pop(f"quiz_submitted_{file_token}", None)
+            except Exception as exc:
+                st.error(f"Error: {exc}")
+
+    active_quiz = st.session_state.get("active_quizzes", {}).get(file_token)
+    if isinstance(active_quiz, list):
+        active_quiz = {"id": f"{file_token}:0", "items": active_quiz}
+        st.session_state["active_quizzes"][file_token] = active_quiz
+
+    if not active_quiz:
+        st.markdown(
+            '<div class="sm-card">'
+            '<div style="font-size:0.84rem;color:#6F6E69;">'
+            "Click <strong>New Quiz</strong> to generate an interactive multiple-choice quiz grounded in your PDF."
+            "</div>"
+            "</div>",
+            unsafe_allow_html=True,
+        )
+    else:
+        quiz_id = active_quiz["id"]
+        quiz_items = active_quiz["items"]
+        submitted_ids = st.session_state.setdefault("submitted_quiz_ids", set())
+        already_submitted = quiz_id in submitted_ids
+
+        if not already_submitted:
+            with st.form(key=f"quiz_form_{quiz_id}"):
+                user_choices: list[str | None] = []
+                for i, q in enumerate(quiz_items):
+                    render_quiz_question_card(
+                        i + 1,
+                        len(quiz_items),
+                        q["question"],
+                        f'{q["topic"]} · {q["filename"]} (p. {q["page"]})',
+                    )
+                    choice = st.radio(
+                        f"Answer Q{i + 1}",
+                        q["options"],
+                        index=None,
+                        key=f"q_radio_{quiz_id}_{i}",
+                        label_visibility="collapsed",
+                    )
+                    user_choices.append(choice)
+                submitted = st.form_submit_button("Submit Quiz", use_container_width=True)
+
+            if submitted and quiz_id not in submitted_ids:
+                submitted_ids.add(quiz_id)
+                results_payload = []
+                for q, choice in zip(quiz_items, user_choices):
+                    results_payload.append(
+                        {
+                            "topic": q["topic"],
+                            "is_correct": choice == q["answer"],
+                            "question": q["question"],
+                            "chosen": choice,
+                            "answer": q["answer"],
+                            "explanation": q["explanation"],
+                            "page": q["page"],
+                            "filename": q["filename"],
+                        }
+                    )
+                save_quiz_attempt(active_file.name, results_payload)
+                st.session_state.pop("progress_cache", None)
+                st.session_state[f"quiz_submitted_{file_token}"] = results_payload
+                st.rerun()
+
+        saved_submission = st.session_state.get(f"quiz_submitted_{file_token}")
+        if already_submitted and saved_submission:
+            correct_cnt = sum(1 for r in saved_submission if r["is_correct"])
+            total_cnt = len(saved_submission)
+            pct = round((correct_cnt / total_cnt) * 100, 1) if total_cnt else 0.0
+            st.markdown(
+                f'<div class="sm-card">'
+                f'<div style="display:flex;justify-content:space-between;align-items:center;">'
+                f'<div><div style="font-size:0.88rem;font-weight:600;">Quiz Complete</div>'
+                f'<div style="font-size:0.76rem;color:#6F6E69;">Saved to SQLite · Duplicate submit locked</div></div>'
+                f'<div style="font-size:1.15rem;font-weight:600;">{correct_cnt}/{total_cnt} ({pct}%)</div>'
+                f"</div></div>",
+                unsafe_allow_html=True,
+            )
+            for i, r in enumerate(saved_submission, start=1):
+                src_note = f"Source: {r['filename']} · p. {r['page']}"
+                exp_text = f"{r['explanation']} ({src_note})" if r.get("explanation") else src_note
+                render_quiz_result_card(
+                    r["is_correct"],
+                    f"Q{i}: {r['question']}",
+                    r["chosen"] or "Not answered",
+                    r["answer"],
+                    exp_text,
+                )
+
+# ==================== TAB 5: PROGRESS ====================
+elif active_nav == "Progress":
+    summary = st.session_state.get("progress_cache")
+    if summary is None:
+        summary = get_progress_summary()
+        st.session_state["progress_cache"] = summary
+
+    if summary["total_quizzes"] == 0:
+        st.markdown(
+            '<div class="sm-card" style="text-align:center;padding:2rem 1.5rem;">'
+            '<div style="font-size:0.95rem;font-weight:600;margin-bottom:0.35rem;">No quiz data yet</div>'
+            '<div style="font-size:0.84rem;color:#6F6E69;">'
+            "Complete a quiz in the <strong>Quiz</strong> tab to see your total attempts, average score, score trend, and weak topics."
+            "</div>"
+            "</div>",
+            unsafe_allow_html=True,
+        )
+    else:
+        c1, c2, c3 = st.columns(3)
+        with c1:
+            render_metric_card(
+                "Total Attempts",
+                str(summary["total_quizzes"]),
+                "Saved in studymate.db",
+            )
+        with c2:
+            render_metric_card(
+                "Average Score",
+                f"{summary['avg_score']}%",
+                f"Best: {summary['best_score']}%",
+            )
+        with c3:
+            render_metric_card(
+                "Active Document",
+                f"{total_extracted} pages",
+                active_file.name,
             )
 
-            if summary["total_quizzes"] == 0:
-                st.info("No quiz attempts saved yet. Take an Interactive Quiz in the **Study & Quiz** tab to track your scores and weak topics!")
-            else:
-                st.subheader("⚠️ Weak Areas to Practice")
-                if not summary["weak_topics"]:
-                    st.success("No weak topics recorded yet — great accuracy!")
-                else:
-                    for wt in summary["weak_topics"]:
-                        render_weak_topic_card(
-                            wt["topic"],
-                            wt["accuracy"],
-                            wt["mistakes"],
-                            wt["attempts"],
-                        )
+        render_score_history_chart(summary["recent_attempts"])
 
-                st.subheader("🕒 Recent Quiz Attempts")
-                for attempt in summary["recent_attempts"]:
-                    render_quiz_attempt_card(
-                        attempt["filename"],
-                        attempt["score"],
-                        attempt["total"],
-                        attempt["percentage"],
-                        attempt["created_at"],
-                    )
+        col_weak, col_recent = st.columns(2)
+        with col_weak:
+            render_weak_topics_card(summary["weak_topics"])
+        with col_recent:
+            render_recent_attempts_card(summary["recent_attempts"])
