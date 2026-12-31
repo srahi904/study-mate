@@ -1,6 +1,7 @@
 import html
 import re
 import streamlit as st
+from ui.cat import cat_img_html
 
 
 def format_file_size(num_bytes: int) -> str:
@@ -47,16 +48,36 @@ def render_sidebar_file_card(filename: str, size_label: str, page_count: int) ->
 
 
 def render_slim_header(filename: str, status_label: str = "Ready") -> None:
-    """Render the sticky glassmorphic breadcrumb header."""
+    """Render the sticky header with the waving doodle cat."""
+    cat_html = cat_img_html("waving", size=42, alt="Waving StudyMate cat")
     st.markdown(
         f'<header class="sm-header">'
+        f'<div class="sm-header-left">'
+        f'{cat_html}'
         f'<div class="sm-breadcrumb">'
         f'<span class="sm-breadcrumb-label">Active document</span>'
         f'<span class="sm-breadcrumb-sep">/</span>'
         f'<span class="sm-breadcrumb-file">{html.escape(filename)}</span>'
         f"</div>"
+        f"</div>"
         f'<span class="sm-status-pill"><span class="sm-status-dot"></span>{html.escape(status_label)}</span>'
         f"</header>",
+        unsafe_allow_html=True,
+    )
+
+
+def render_tab_banner(pose: str, title: str, subtitle: str, tone: str = "sky") -> None:
+    """Render a compact pastel tab banner with the doodle cat in its matching pose."""
+    cat_html = cat_img_html(pose, size=54, alt=f"StudyMate cat {pose}")
+    st.markdown(
+        f'<div class="sm-tab-banner tab-{html.escape(tone)}">'
+        f'{cat_html}'
+        f'<div>'
+        f'<div class="sm-doodle-underline" style="font-size:1.02rem;color:#2B251D;">{html.escape(title)} '
+        f'<span class="sm-doodle-marks">✦</span></div>'
+        f'<div style="font-size:0.8rem;color:#6E6151;margin-top:0.2rem;">{html.escape(subtitle)}</div>'
+        f'</div>'
+        f'</div>',
         unsafe_allow_html=True,
     )
 

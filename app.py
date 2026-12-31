@@ -29,9 +29,11 @@ from frontend.components import (
     render_sidebar_file_card,
     render_sidebar_wordmark,
     render_slim_header,
+    render_tab_banner,
     render_weak_topics_card,
 )
 from frontend.styles import inject_custom_styles
+from ui.cat import cat_img_html
 
 st.set_page_config(
     page_title="AI StudyMate",
@@ -50,11 +52,44 @@ def cached_extract_pages(pdf_bytes: bytes, mode: str) -> list[dict]:
     return extract_pages(pdf_bytes, mode=mode)
 
 
-if not st.session_state.get("db_initialized"):
-    init_db()
-    st.session_state["db_initialized"] = True
+@st.cache_data(show_spinner=False, max_entries=16)
+def cached_extract_and_chunk(pdf_bytes: bytes, source_name: str) -> list[dict]:
+    return extract_and_chunk(pdf_bytes, source_name=source_name)
 
-settings = get_settings()
+
+@st.cache_data(show_spinner=False, max_entries=32)
+def cached_make_doc_id(pdf_bytes: bytes) -> str:
+    return make_doc_id(pdf_bytes)
+
+
+@st.cache_resource(show_spinner=False)
+def cached_init_db() -> bool:
+    init_db()
+    return True
+
+
+@st.cache_data(show_spinner=False, ttl=30)
+def cached_settings():
+    return get_settings()
+
+
+@st.cache_data(show_spinner=False, max_entries=32)
+def cached_summary(doc_key: str, pages: list[dict], filename: str) -> str:
+    return summarize_pages(pages, filename=filename)
+
+
+@st.cache_data(show_spinner=False, max_entries=32)
+def cached_study_content(doc_key: str, mode: str, pages: list[dict], filename: str) -> str:
+    return generate_study_content(pages, mode, filename=filename)
+
+
+@st.cache_data(show_spinner=False, max_entries=32)
+def cached_flashcards(doc_key: str, pages: list[dict], filename: str, limit: int = 8) -> list[dict]:
+    return generate_flashcards(pages, filename=filename, limit=limit)
+
+
+cached_init_db()
+settings = cached_settings()
 inject_custom_styles()
 
 # ==================== SIDEBAR ====================
@@ -91,7 +126,7 @@ with st.sidebar:
         pdf_bytes = active_file.getvalue()
         total_pdf_pages = cached_page_count(pdf_bytes)
         file_token = f"{active_file.name}:{active_file.size}"
-        doc_id = make_doc_id(pdf_bytes)
+        doc_id = cached_make_doc_id(pdf_bytes)
 
         # Auto-index on upload (skips automatically if doc_id is already in ./chroma_db)
         if doc_id not in st.session_state.setdefault("indexed_doc_ids", set()):
@@ -122,7 +157,7 @@ with st.sidebar:
 
     if extract_clicked and active_file is not None:
         with st.spinner("Extracting & indexing into ChromaDB..."):
-            chunks = extract_and_chunk(pdf_bytes, source_name=active_file.name)
+            chunks = cached_extract_and_chunk(pdf_bytes, source_name=active_file.name)
             if not chunks:
                 st.session_state.setdefault("empty_pdf_flags", {})[file_token] = True
                 st.session_state.get("docs", {}).pop(file_token, None)
@@ -145,10 +180,12 @@ with st.sidebar:
 # ==================== MAIN CONTENT ====================
 if not active_file:
     render_slim_header("No document selected", "Waiting for PDF")
+    waving_cat = cat_img_html("waving", size=92, alt="Waving StudyMate cat")
     st.markdown(
-        '<div class="sm-card" style="text-align:center;padding:2rem 1.5rem;">'
-        '<div style="font-size:0.98rem;font-weight:700;margin-bottom:0.4rem;">Welcome to AI StudyMate</div>'
-        '<div style="font-size:0.85rem;color:#6F6E69;line-height:1.6;max-width:520px;margin:0 auto;">'
+        f'<div class="sm-card" style="text-align:center;padding:2rem 1.5rem;">'
+        f'<div style="display:flex;justify-content:center;margin-bottom:0.55rem;">{waving_cat}</div>'
+        f'<div class="sm-doodle-underline" style="font-size:1.18rem;margin-bottom:0.65rem;">Welcome to AI StudyMate <span class="sm-doodle-marks">✦ ♡</span></div>'
+        f'<div style="font-size:0.88rem;color:#6E6151;line-height:1.65;max-width:520px;margin:0.35rem auto 0 auto;">'
         "Upload a study PDF from the sidebar and click <strong>Extract Text</strong> to start reading, "
         "asking source-backed questions, generating summaries &amp; flashcards, and tracking your quiz progress."
         "</div>"
@@ -198,6 +235,12 @@ active_nav = st.radio(
 
 # ==================== TAB 1: READER ====================
 if active_nav == "Reader":
+    render_tab_banner(
+        "reading",
+        "Document Reader",
+        "Browse pages, filter live by keyword, and export clean notes.",
+        tone="sky",
+    )
     @st.fragment
     def render_reader_fragment() -> None:
         col_search, col_export = st.columns([4, 1], vertical_alignment="center")
@@ -253,6 +296,12 @@ if active_nav == "Reader":
 
 # ==================== TAB 2: CHAT ====================
 elif active_nav == "Chat":
+    render_tab_banner(
+        "chatting",
+        "Study Chat",
+        "Ask questions — answers come with exact PDF page citations.",
+        tone="pink",
+    )
     chat_pairs = st.session_state.setdefault("chat_pairs", {}).setdefault(file_token, [])
 
     with st.container(border=True):
@@ -320,6 +369,12 @@ elif active_nav == "Chat":
 
 # ==================== TAB 3: SUMMARY ====================
 elif active_nav == "Summary":
+    render_tab_banner(
+        "writing",
+        "Notes & Flashcards",
+        "Generate concise summaries, key points, flashcards, and short Q&A.",
+        tone="butter",
+    )
     col_seg, col_gen = st.columns([4, 1], vertical_alignment="center")
     with col_seg:
         summary_mode = st.radio(
@@ -336,7 +391,7 @@ elif active_nav == "Summary":
         if summary_mode == "Flashcards":
             with st.spinner("Generating flashcards..."):
                 try:
-                    cards = generate_flashcards(extracted_data, filename=active_file.name, limit=8)
+                    cards = cached_flashcards(file_token, extracted_data, filename=active_file.name, limit=8)
                     st.session_state.setdefault("flashcard_sets", {})[file_token] = cards
                     st.session_state.setdefault("summary_view", {})[file_token] = "flashcards"
                 except Exception as exc:
@@ -344,7 +399,7 @@ elif active_nav == "Summary":
         elif summary_mode == "Summary":
             with st.spinner("Generating summary..."):
                 try:
-                    result = summarize_pages(extracted_data, filename=active_file.name)
+                    result = cached_summary(file_token, extracted_data, filename=active_file.name)
                     st.session_state.setdefault("study_results", {})[file_token] = (
                         "Document Summary",
                         result,
@@ -360,8 +415,8 @@ elif active_nav == "Summary":
             mapped_tool = tool_map[summary_mode]
             with st.spinner(f"Generating {summary_mode}..."):
                 try:
-                    result = generate_study_content(
-                        extracted_data, mapped_tool, filename=active_file.name
+                    result = cached_study_content(
+                        file_token, mapped_tool, extracted_data, filename=active_file.name
                     )
                     st.session_state.setdefault("study_results", {})[file_token] = (
                         summary_mode,
@@ -393,6 +448,12 @@ elif active_nav == "Summary":
 
 # ==================== TAB 4: QUIZ ====================
 elif active_nav == "Quiz":
+    render_tab_banner(
+        "thinking",
+        "Practice Quiz",
+        "Test your understanding with PDF-grounded MCQs.",
+        tone="peach",
+    )
     col_q_count, col_q_spacer, col_q_btn = st.columns([1.2, 2.8, 1.2], vertical_alignment="center")
     with col_q_count:
         q_count = st.selectbox("Questions", [3, 5], index=1, label_visibility="collapsed")
@@ -482,12 +543,39 @@ elif active_nav == "Quiz":
             correct_cnt = sum(1 for r in saved_submission if r["is_correct"])
             total_cnt = len(saved_submission)
             pct = round((correct_cnt / total_cnt) * 100, 1) if total_cnt else 0.0
+            good_score = pct >= 60.0
+            result_cat = cat_img_html(
+                "celebrating" if good_score else "encouraging",
+                size=74,
+                alt="Quiz result cat",
+            )
+            confetti_html = (
+                '<span class="sm-confetti-dot c1"></span>'
+                '<span class="sm-confetti-dot c2"></span>'
+                '<span class="sm-confetti-dot c3"></span>'
+                '<span class="sm-confetti-dot c4"></span>'
+                '<span class="sm-confetti-dot c5"></span>'
+                '<span class="sm-confetti-dot c6"></span>'
+                '<span class="sm-confetti-dot c7"></span>'
+                '<span class="sm-confetti-dot c8"></span>'
+                if good_score
+                else ""
+            )
+            result_msg = (
+                "Paw-some job! Keep up the momentum."
+                if good_score
+                else "Nice try! Review the missed topics and try again."
+            )
             st.markdown(
-                f'<div class="sm-card">'
-                f'<div style="display:flex;justify-content:space-between;align-items:center;">'
-                f'<div><div style="font-size:0.88rem;font-weight:600;">Quiz Complete</div>'
-                f'<div style="font-size:0.76rem;color:#6F6E69;">Saved to SQLite · Duplicate submit locked</div></div>'
-                f'<div style="font-size:1.15rem;font-weight:600;">{correct_cnt}/{total_cnt} ({pct}%)</div>'
+                f'<div class="sm-card sm-confetti-wrap">'
+                f'{confetti_html}'
+                f'<div style="display:flex;justify-content:space-between;align-items:center;gap:1rem;flex-wrap:wrap;">'
+                f'<div style="display:flex;align-items:center;gap:0.85rem;">'
+                f'{result_cat}'
+                f'<div><div style="font-family:Fredoka,sans-serif;font-size:1.02rem;font-weight:600;">Quiz Complete <span class="sm-doodle-marks">{"✦ ♡" if good_score else "♡"}</span></div>'
+                f'<div style="font-size:0.8rem;color:#6E6151;">{result_msg}</div></div>'
+                f'</div>'
+                f'<div style="font-family:Fredoka,sans-serif;font-size:1.3rem;font-weight:700;background:{"#CDEAC0" if good_score else "#FFD3BA"};border:1.5px solid #2B251D;border-radius:999px;padding:0.25rem 0.9rem;">{correct_cnt}/{total_cnt} ({pct}%)</div>'
                 f"</div></div>",
                 unsafe_allow_html=True,
             )
@@ -510,16 +598,24 @@ elif active_nav == "Progress":
         st.session_state["progress_cache"] = summary
 
     if summary["total_quizzes"] == 0:
+        sleeping_cat = cat_img_html("sleeping", size=90, alt="Sleeping StudyMate cat")
         st.markdown(
-            '<div class="sm-card" style="text-align:center;padding:2rem 1.5rem;">'
-            '<div style="font-size:0.95rem;font-weight:600;margin-bottom:0.35rem;">No quiz data yet</div>'
-            '<div style="font-size:0.84rem;color:#6F6E69;">'
-            "Complete a quiz in the <strong>Quiz</strong> tab to see your total attempts, average score, score trend, and weak topics."
+            f'<div class="sm-card" style="text-align:center;padding:2rem 1.5rem;">'
+            f'<div style="display:flex;justify-content:center;margin-bottom:0.45rem;">{sleeping_cat}</div>'
+            f'<div class="sm-doodle-underline" style="font-size:1.05rem;margin-bottom:0.55rem;">No quiz data yet</div>'
+            f'<div style="font-size:0.85rem;color:#6E6151;">'
+            "Complete a quiz in the <strong>Quiz</strong> tab to wake up your progress chart and weak-topic tracker."
             "</div>"
             "</div>",
             unsafe_allow_html=True,
         )
     else:
+        render_tab_banner(
+            "celebrating",
+            "Learning Progress",
+            "Track quiz scores, focus topics, and recent study sessions.",
+            tone="mint",
+        )
         c1, c2, c3 = st.columns(3)
         with c1:
             render_metric_card(

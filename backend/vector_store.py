@@ -1,7 +1,6 @@
 import hashlib
 from pathlib import Path
-import chromadb
-from sentence_transformers import SentenceTransformer
+from typing import Any
 import streamlit as st
 
 CHROMA_PATH = Path(__file__).resolve().parent.parent / "chroma_db"
@@ -10,24 +9,35 @@ EMBEDDING_MODEL_NAME = "all-MiniLM-L6-v2"
 
 
 @st.cache_resource(show_spinner=False)
-def get_embedding_model() -> SentenceTransformer:
+def get_embedding_model() -> Any:
     """Load and cache the SentenceTransformer all-MiniLM-L6-v2 model once."""
+    from sentence_transformers import SentenceTransformer
+
     return SentenceTransformer(EMBEDDING_MODEL_NAME)
 
 
 @st.cache_resource(show_spinner=False)
-def _get_chroma_client() -> chromadb.PersistentClient:
+def _get_chroma_client() -> Any:
     """Return a cached persistent ChromaDB client rooted at ./chroma_db."""
+    import chromadb
+
     CHROMA_PATH.mkdir(parents=True, exist_ok=True)
     return chromadb.PersistentClient(path=str(CHROMA_PATH))
 
 
-def _get_collection():
+@st.cache_resource(show_spinner=False)
+def _get_collection() -> Any:
     client = _get_chroma_client()
     return client.get_or_create_collection(
         name=COLLECTION_NAME,
         metadata={"hnsw:space": "cosine"},
     )
+
+
+@st.cache_data(show_spinner=False, max_entries=128)
+def _embed_query(query: str) -> list[float]:
+    model = get_embedding_model()
+    return model.encode([query], normalize_embeddings=True).tolist()[0]
 
 
 def make_doc_id(pdf_bytes: bytes) -> str:
@@ -86,8 +96,7 @@ def search(query: str, doc_id: str, k: int = 4) -> list[dict]:
     if total_for_doc == 0:
         return []
 
-    model = get_embedding_model()
-    query_vec = model.encode([query], normalize_embeddings=True).tolist()
+    query_vec = [_embed_query(query)]
 
     result = collection.query(
         query_embeddings=query_vec,

@@ -38,7 +38,7 @@ def _read_secret(key: str, default: str = "") -> str:
 
 def get_settings() -> Settings:
     """Reload .env and return current Settings."""
-    load_dotenv(ENV_PATH, override=False)
+    load_dotenv(ENV_PATH, override=True)
 
     gemini_key = _read_secret("GEMINI_API_KEY")
     groq_key = _read_secret("GROQ_API_KEY")
@@ -53,8 +53,8 @@ def get_settings() -> Settings:
         groq_model=_read_secret("GROQ_MODEL", "llama-3.3-70b-versatile"),
         llm_provider=provider,
         hf_embedding_model=_read_secret(
-            "HF_EMBEDDING_MODEL", "sentence-transformers/all-MiniLM-L6-v2"
+            "HF_EMBEDDING_MODEL", "all-MiniLM-L6-v2"
         ),
-        chroma_dir=BASE_DIR / _read_secret("CHROMA_DIR", "data/chroma_db"),
-        sqlite_db_path=BASE_DIR / _read_secret("SQLITE_DB_PATH", "data/studymate_progress.db"),
+        chroma_dir=BASE_DIR / _read_secret("CHROMA_DIR", "chroma_db"),
+        sqlite_db_path=BASE_DIR / _read_secret("SQLITE_DB_PATH", "studymate.db"),
     )

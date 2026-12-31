@@ -14,6 +14,7 @@ from frontend.components import (
     render_sidebar_file_card,
     render_sidebar_wordmark,
     render_slim_header,
+    render_tab_banner,
     render_weak_topics_card,
 )
 
@@ -24,6 +25,7 @@ __all__ = [
     "render_sidebar_wordmark",
     "render_sidebar_file_card",
     "render_slim_header",
+    "render_tab_banner",
     "render_page_jump_pills",
     "render_page_bubble",
     "render_chat_bubble",

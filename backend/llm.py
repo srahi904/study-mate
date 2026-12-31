@@ -1,11 +1,23 @@
 import json
 import re
 import time
-from google import genai
-from google.genai import types
-from groq import Groq
+from functools import lru_cache
 
 from backend.config import get_settings
+
+
+@lru_cache(maxsize=4)
+def _get_groq_client(api_key: str):
+    from groq import Groq
+
+    return Groq(api_key=api_key)
+
+
+@lru_cache(maxsize=4)
+def _get_gemini_client(api_key: str):
+    from google import genai
+
+    return genai.Client(api_key=api_key)
 
 GEMINI_FALLBACKS = ("gemini-3.5-flash-lite", "gemini-3.6-flash", "gemini-2.5-flash")
 GROQ_FALLBACKS = ("llama-3.3-70b-versatile", "llama-3.1-8b-instant")
@@ -35,7 +47,7 @@ def generate(system_prompt: str, user_prompt: str) -> str:
     if provider == "groq":
         if not settings.groq_api_key:
             raise ValueError("GROQ_API_KEY is missing in .env.")
-        client = Groq(api_key=settings.groq_api_key)
+        client = _get_groq_client(settings.groq_api_key)
         candidates = list(dict.fromkeys([settings.groq_model, *GROQ_FALLBACKS]))
         last_err: Exception | None = None
 
@@ -65,7 +77,7 @@ def generate(system_prompt: str, user_prompt: str) -> str:
     if not settings.gemini_api_key:
         if settings.groq_api_key:
             # Auto-fallback to Groq if only GROQ_API_KEY is set
-            client = Groq(api_key=settings.groq_api_key)
+            client = _get_groq_client(settings.groq_api_key)
             resp = client.chat.completions.create(
                 model=settings.groq_model,
                 messages=[
@@ -77,7 +89,9 @@ def generate(system_prompt: str, user_prompt: str) -> str:
             return (resp.choices[0].message.content or "").strip()
         raise ValueError("GEMINI_API_KEY (or GROQ_API_KEY) is missing in .env.")
 
-    client = genai.Client(api_key=settings.gemini_api_key)
+    from google.genai import types
+
+    client = _get_gemini_client(settings.gemini_api_key)
     candidates = list(dict.fromkeys([settings.gemini_model, *GEMINI_FALLBACKS]))
     last_err = None
 
