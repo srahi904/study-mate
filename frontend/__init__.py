@@ -1,6 +1,7 @@
 from frontend.styles import inject_custom_styles
 from frontend.components import (
     format_file_size,
+    format_page_count,
     highlight_text,
     render_chat_bubble,
     render_flashcards,
@@ -24,6 +25,7 @@ from frontend.components import (
 __all__ = [
     "inject_custom_styles",
     "format_file_size",
+    "format_page_count",
     "highlight_text",
     "render_sidebar_wordmark",
     "render_sidebar_file_card",

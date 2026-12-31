@@ -18,6 +18,7 @@ from backend.summary import generate_study_content, summarize_pages
 from backend.vector_store import build_index, make_doc_id
 from frontend.components import (
     format_file_size,
+    format_page_count,
     render_chat_bubble,
     render_flashcards,
     render_metric_card,
@@ -139,8 +140,8 @@ with st.sidebar:
         active_file = file_map[selected_label]
         pdf_bytes = active_file.getvalue()
         total_pdf_pages = cached_page_count(pdf_bytes)
-        file_token = f"{active_file.name}:{active_file.size}"
         doc_id = cached_make_doc_id(pdf_bytes)
+        file_token = f"{active_file.name}:{active_file.size}:{doc_id[:12]}"
 
         # Auto-index on upload (skips automatically if doc_id is already in ./chroma_db)
         if doc_id not in st.session_state.setdefault("indexed_doc_ids", set()):
@@ -187,7 +188,11 @@ with st.sidebar:
                 st.session_state.setdefault("docs_by_name", {})[active_file.name] = extracted
                 st.session_state.setdefault("chat_pairs", {}).setdefault(file_token, [])
                 st.session_state.setdefault("study_results", {}).pop(file_token, None)
+                st.session_state.setdefault("flashcard_sets", {}).pop(file_token, None)
+                st.session_state.setdefault("summary_view", {}).pop(file_token, None)
                 st.session_state.setdefault("active_quizzes", {}).pop(file_token, None)
+                st.session_state["active_tab"] = "Reader"
+                st.session_state["force_tab_reset"] = True
                 st.caption(f"Extracted {len(chunks)} chunks & indexed.")
 
     has_sidebar_doc = bool(active_file and st.session_state.get("docs", {}).get(file_token))
@@ -224,10 +229,25 @@ if not extracted_data:
 total_extracted = len(extracted_data)
 base_name = active_file.name.rsplit(".", 1)[0]
 
-active_nav = option_menu(
+TAB_OPTIONS = ["Reader", "Chat", "Summary", "Quiz", "Progress"]
+if st.session_state.get("last_active_file_token") != file_token:
+    st.session_state["last_active_file_token"] = file_token
+    st.session_state["active_tab"] = "Reader"
+    st.session_state["force_tab_reset"] = True
+
+st.session_state.setdefault("active_tab", "Reader")
+if st.session_state["active_tab"] not in TAB_OPTIONS:
+    st.session_state["active_tab"] = "Reader"
+
+manual_idx = 0 if st.session_state.pop("force_tab_reset", False) else None
+current_idx = TAB_OPTIONS.index(st.session_state["active_tab"])
+
+selected_tab = option_menu(
     menu_title=None,
-    options=["Reader", "Chat", "Summary", "Quiz", "Progress"],
+    options=TAB_OPTIONS,
     icons=["book", "chat-dots", "list-ul", "trophy", "bar-chart-fill"],
+    default_index=current_idx,
+    manual_select=manual_idx,
     orientation="horizontal",
     key="main_nav_tab",
     styles={
@@ -258,6 +278,10 @@ active_nav = option_menu(
         },
     },
 )
+if manual_idx is None and selected_tab in TAB_OPTIONS:
+    st.session_state["active_tab"] = selected_tab
+
+active_nav = st.session_state["active_tab"]
 
 # ==================== TAB 1: READER ====================
 if active_nav == "Reader":
@@ -558,8 +582,8 @@ elif active_nav == "Quiz":
                             "filename": q["filename"],
                         }
                     )
-                save_quiz_attempt(active_file.name, results_payload)
-                st.session_state.pop("progress_cache", None)
+                save_quiz_attempt(active_file.name, results_payload, doc_id=active_doc_id or "")
+                st.session_state.setdefault("progress_cache_by_doc", {}).pop(active_doc_id or file_token, None)
                 st.session_state[f"quiz_submitted_{file_token}"] = results_payload
                 st.rerun()
 
@@ -604,10 +628,12 @@ elif active_nav == "Quiz":
 
 # ==================== TAB 5: PROGRESS ====================
 elif active_nav == "Progress":
-    summary = st.session_state.get("progress_cache")
+    prog_cache_key = active_doc_id or file_token
+    prog_cache = st.session_state.setdefault("progress_cache_by_doc", {})
+    summary = prog_cache.get(prog_cache_key)
     if summary is None:
-        summary = get_progress_summary()
-        st.session_state["progress_cache"] = summary
+        summary = get_progress_summary(doc_id=active_doc_id, pdf_name=active_file.name)
+        prog_cache[prog_cache_key] = summary
 
     if summary["total_quizzes"] == 0:
         sleeping_cat = cat_img_html("sitting_books", size=90, alt="StudyMate cat")
@@ -648,7 +674,7 @@ elif active_nav == "Progress":
         with c3:
             render_metric_card(
                 "Active Document",
-                f"{total_extracted} pages",
+                format_page_count(total_extracted),
                 active_file.name,
                 icon_file="icon_doc_green.svg",
             )

@@ -21,12 +21,20 @@ def init_db() -> None:
             CREATE TABLE IF NOT EXISTS attempts (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 pdf_name TEXT NOT NULL,
+                doc_id TEXT DEFAULT '',
                 score INTEGER NOT NULL,
                 total INTEGER NOT NULL,
                 created_at TEXT NOT NULL
             )
             """
         )
+        cols = {
+            row["name"]
+            for row in conn.execute("PRAGMA table_info(attempts)").fetchall()
+        }
+        if "doc_id" not in cols:
+            conn.execute("ALTER TABLE attempts ADD COLUMN doc_id TEXT DEFAULT ''")
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_attempts_doc_id ON attempts(doc_id)")
         conn.execute(
             """
             CREATE TABLE IF NOT EXISTS weak_topics (
@@ -40,7 +48,7 @@ def init_db() -> None:
         conn.commit()
 
 
-def save_quiz_attempt(pdf_name: str, results: list[dict]) -> int:
+def save_quiz_attempt(pdf_name: str, results: list[dict], doc_id: str = "") -> int:
     """
     Save quiz attempt and wrongly answered question topics using parameterised queries.
     Each item in results: {'topic': str, 'is_correct': bool, ...}.
@@ -57,8 +65,8 @@ def save_quiz_attempt(pdf_name: str, results: list[dict]) -> int:
 
     with _get_conn() as conn:
         cur = conn.execute(
-            "INSERT INTO attempts (pdf_name, score, total, created_at) VALUES (?, ?, ?, ?)",
-            (pdf_name, score, total, now_local),
+            "INSERT INTO attempts (pdf_name, doc_id, score, total, created_at) VALUES (?, ?, ?, ?, ?)",
+            (pdf_name, doc_id or "", score, total, now_local),
         )
         attempt_id = int(cur.lastrowid)
         if wrong_topics:
@@ -70,34 +78,57 @@ def save_quiz_attempt(pdf_name: str, results: list[dict]) -> int:
     return attempt_id
 
 
-def get_progress_summary() -> dict:
-    """Return total attempts, average score, best score, weak topics, and recent attempts."""
+def get_progress_summary(doc_id: str | None = None, pdf_name: str | None = None) -> dict:
+    """
+    Return total attempts, average score, best score, weak topics, and recent attempts.
+    When doc_id (and/or pdf_name) is provided, filters strictly to that document,
+    matching legacy rows (empty doc_id) by pdf_name without deleting existing data.
+    """
     init_db()
+    where_sql = ""
+    params: tuple = ()
+    if doc_id and pdf_name:
+        where_sql = "WHERE (doc_id = ? OR ((doc_id IS NULL OR doc_id = '') AND pdf_name = ?))"
+        params = (doc_id, pdf_name)
+    elif doc_id:
+        where_sql = "WHERE doc_id = ?"
+        params = (doc_id,)
+    elif pdf_name:
+        where_sql = "WHERE pdf_name = ?"
+        params = (pdf_name,)
+
+    weak_where_sql = where_sql.replace("doc_id", "a.doc_id").replace("pdf_name", "a.pdf_name")
+
     with _get_conn() as conn:
         stats_row = conn.execute(
-            """
+            f"""
             SELECT
                 COUNT(*) AS total_quizzes,
                 COALESCE(ROUND(AVG(CASE WHEN total > 0 THEN score * 100.0 / total ELSE 0 END), 1), 0.0) AS avg_score,
                 COALESCE(ROUND(MAX(CASE WHEN total > 0 THEN score * 100.0 / total ELSE 0 END), 1), 0.0) AS best_score
             FROM attempts
-            """
+            {where_sql}
+            """,
+            params,
         ).fetchone()
 
         weak_rows = conn.execute(
-            """
+            f"""
             SELECT
-                topic,
+                wt.topic AS topic,
                 COUNT(*) AS frequency
-            FROM weak_topics
-            GROUP BY topic
-            ORDER BY frequency DESC, topic ASC
+            FROM weak_topics wt
+            JOIN attempts a ON wt.attempt_id = a.id
+            {weak_where_sql}
+            GROUP BY wt.topic
+            ORDER BY frequency DESC, wt.topic ASC
             LIMIT 8
-            """
+            """,
+            params,
         ).fetchall()
 
         recent_rows = conn.execute(
-            """
+            f"""
             SELECT
                 id,
                 pdf_name AS filename,
@@ -106,9 +137,11 @@ def get_progress_summary() -> dict:
                 ROUND(CASE WHEN total > 0 THEN score * 100.0 / total ELSE 0 END, 1) AS percentage,
                 created_at
             FROM attempts
+            {where_sql}
             ORDER BY id DESC
             LIMIT 10
-            """
+            """,
+            params,
         ).fetchall()
 
     return {

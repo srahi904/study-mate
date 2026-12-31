@@ -40,6 +40,11 @@ def render_sidebar_wordmark() -> None:
     st.markdown(_sidebar_wordmark_html(), unsafe_allow_html=True)
 
 
+def format_page_count(page_count: int) -> str:
+    """Format page count with singular/plural grammar."""
+    return f"{page_count} page" if page_count == 1 else f"{page_count} pages"
+
+
 def render_sidebar_file_card(filename: str, size_label: str, page_count: int) -> None:
     """Render compact lavender active file card in sidebar."""
     st.markdown(
@@ -48,7 +53,7 @@ def render_sidebar_file_card(filename: str, size_label: str, page_count: int) ->
         f'<span class="sm-file-dot"></span>'
         f'<div class="sm-file-name">{html.escape(filename)}</div>'
         f'</div>'
-        f'<div class="sm-file-meta">{html.escape(size_label)} · {page_count} pages</div>'
+        f'<div class="sm-file-meta">{html.escape(size_label)} · {format_page_count(page_count)}</div>'
         f'</div>',
         unsafe_allow_html=True,
     )
