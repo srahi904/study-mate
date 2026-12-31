@@ -54,25 +54,25 @@ def _get_styles_html() -> str:
 
         header[data-testid="stHeader"] {
             background: transparent !important;
-            height: 2.2rem !important;
-            min-height: 2.2rem !important;
+            height: 0.65rem !important;
+            min-height: 0.65rem !important;
         }
 
         [data-testid="stMainBlockContainer"],
         [data-testid="stAppViewBlockContainer"],
         .block-container {
-            max-width: 712px !important;
+            max-width: min(880px, 95%) !important;
             width: 100% !important;
             margin-left: auto !important;
             margin-right: auto !important;
-            padding: 0.45rem 1rem 2rem 1rem !important;
+            padding: 0.35rem clamp(0.75rem, 2vw, 1.5rem) 1.5rem clamp(0.75rem, 2vw, 1.5rem) !important;
         }
 
-        /* ==================== SIDEBAR (256px, inset, cream-to-lavender) ==================== */
+        /* ==================== SIDEBAR (Responsive, inset, cream-to-lavender) ==================== */
         [data-testid="stSidebar"] {
-            min-width: 256px !important;
-            max-width: 256px !important;
-            width: 256px !important;
+            min-width: 224px !important;
+            max-width: 270px !important;
+            width: clamp(224px, 18.5vw, 270px) !important;
             margin: 10px 0 10px 10px !important;
             height: calc(100vh - 20px) !important;
             border-radius: var(--radius-card) !important;
@@ -118,6 +118,8 @@ def _get_styles_html() -> str:
         }
 
         .sm-wordmark-cat {
+            width: clamp(58px, 7.5vh, 80px) !important;
+            height: auto !important;
             animation: smFloat 4s ease-in-out infinite;
         }
 
@@ -252,9 +254,14 @@ def _get_styles_html() -> str:
 
         /* Sidebar bottom promo / mascot */
         .sm-sidebar-bottom {
-            margin-top: 0.75rem;
+            margin-top: 0.5rem;
             text-align: center;
             position: relative;
+        }
+
+        .sm-sidebar-bottom .sm-cat-img {
+            width: clamp(72px, 10vh, 102px) !important;
+            height: auto !important;
         }
 
         .sm-sidebar-tagline {
@@ -378,7 +385,7 @@ def _get_styles_html() -> str:
             border: 1px solid var(--lavender);
             border-radius: var(--radius-card);
             box-shadow: var(--shadow);
-            padding: 2rem 1.8rem 0 1.8rem;
+            padding: clamp(1rem, 2.6vh, 1.85rem) clamp(1rem, 3vw, 1.8rem) 0 clamp(1rem, 3vw, 1.8rem);
             text-align: center;
             overflow: hidden;
             animation: smFadeIn 320ms var(--ease) both;
@@ -389,44 +396,46 @@ def _get_styles_html() -> str:
             display: inline-flex;
             align-items: center;
             justify-content: center;
-            margin-bottom: 0.6rem;
+            margin-bottom: 0.4rem;
         }
 
         .sm-welcome-burst {
             position: absolute;
-            left: -46px;
-            top: 28px;
+            left: -40px;
+            top: 22px;
             pointer-events: none;
         }
 
         .sm-welcome-cat {
+            width: clamp(140px, 21vh, 198px) !important;
+            height: auto !important;
             animation: smFloat 4.2s ease-in-out infinite;
         }
 
         .sm-welcome-title {
-            font-size: 1.5rem;
+            font-size: clamp(1.22rem, 2.4vw, 1.5rem);
             font-weight: 800;
             color: var(--navy);
             display: inline-flex;
             align-items: center;
             gap: 0.35rem;
-            margin-bottom: 0.55rem;
+            margin-bottom: 0.4rem;
         }
 
         .sm-welcome-desc {
-            font-size: 0.92rem;
+            font-size: clamp(0.84rem, 1.4vw, 0.92rem);
             font-weight: 600;
             color: var(--navy);
             opacity: 0.85;
-            line-height: 1.6;
-            max-width: 470px;
-            margin: 0 auto 1.35rem auto;
+            line-height: 1.55;
+            max-width: 480px;
+            margin: 0 auto clamp(0.75rem, 1.8vh, 1.25rem) auto;
         }
 
         .sm-welcome-waves-wrap {
             position: relative;
-            margin: 0 -1.8rem;
-            padding: 1.5rem 1.8rem 1.4rem 1.8rem;
+            margin: 0 calc(-1 * clamp(1rem, 3vw, 1.8rem));
+            padding: clamp(0.9rem, 2vh, 1.4rem) 1.5rem clamp(0.85rem, 1.8vh, 1.3rem) 1.5rem;
         }
 
         .sm-welcome-waves-bg {
@@ -444,7 +453,7 @@ def _get_styles_html() -> str:
             display: flex;
             align-items: center;
             justify-content: center;
-            gap: 3.2rem;
+            gap: clamp(1.5rem, 4.5vw, 3.2rem);
         }
 
         /* ==================== TAB BANNER (140px) ==================== */
@@ -1028,6 +1037,43 @@ def _get_styles_html() -> str:
         @keyframes smFloat {
             0%, 100% { transform: translateY(0px); }
             50% { transform: translateY(-4px); }
+        }
+
+        /* Responsive device auto-adjust */
+        @media (max-width: 768px) {
+            header[data-testid="stHeader"] {
+                height: 2.6rem !important;
+                min-height: 2.6rem !important;
+            }
+            [data-testid="stSidebarCollapseButton"],
+            [data-testid="collapsedControl"],
+            [data-testid="stSidebarHeader"] button {
+                display: inline-flex !important;
+                visibility: visible !important;
+            }
+            [data-testid="stSidebar"] {
+                margin: 0 !important;
+                height: 100vh !important;
+                border-radius: 0 22px 22px 0 !important;
+            }
+            .sm-header {
+                flex-wrap: wrap;
+                border-radius: 20px;
+                padding: 0.5rem 0.75rem;
+            }
+            .sm-breadcrumb-file {
+                max-width: 180px;
+            }
+            .sm-tab-banner {
+                padding: 0.75rem 0.9rem;
+                gap: 0.75rem;
+            }
+            .sm-tab-banner .sm-cat-img {
+                width: 76px !important;
+            }
+            .sm-tab-banner-title {
+                font-size: 1.15rem;
+            }
         }
 
         @media (prefers-reduced-motion: reduce) {
