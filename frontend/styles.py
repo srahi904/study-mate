@@ -1074,6 +1074,19 @@ def inject_custom_styles() -> None:
                 transition-duration: 0.01ms !important;
             }
         }
+
+        .stApp {
+            background-color: #F7F1E6;
+            background-repeat: repeat;
+            background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240'%3E%3Cg fill='%23A86B32' opacity='.13'%3E%3Cellipse cx='40' cy='48' rx='11' ry='9'/%3E%3Ccircle cx='26' cy='36' r='5'/%3E%3Ccircle cx='35' cy='29' r='5'/%3E%3Ccircle cx='47' cy='29' r='5'/%3E%3Ccircle cx='55' cy='37' r='5'/%3E%3C/g%3E%3Cg fill='none' stroke='%23A86B32' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' opacity='.17'%3E%3Cpath d='M140 70 L142 48 L154 58 Q162 55 170 58 L182 48 L184 70 Q184 88 162 88 Q140 88 140 70 Z'/%3E%3Cpath d='M152 70 h1 M171 70 h1 M157 77 q3 4 5 0 q2 4 5 0'/%3E%3Cpath d='M48 168 q18 -18 38 0 q-20 18 -38 0 M86 168 l13 -10 v20 Z M58 165 h1'/%3E%3Cpath d='M180 172 c-8 -14 -26 0 0 18 c26 -18 8 -32 0 -18'/%3E%3C/g%3E%3C/svg%3E");
+            background-size: 240px 240px;
+        }
+
+        /* sidebar kholne wala button wapas dikhane ke liye */
+        header[data-testid="stHeader"] {
+            height: 3rem !important;
+            min-height: 3rem !important;
+        }
         </style>
         """
     )
