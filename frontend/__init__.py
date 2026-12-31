@@ -12,11 +12,13 @@ from frontend.components import (
     render_quiz_result_card,
     render_recent_attempts_card,
     render_score_history_chart,
+    render_sidebar_bottom,
     render_sidebar_file_card,
     render_sidebar_wordmark,
     render_slim_header,
     render_tab_banner,
     render_weak_topics_card,
+    render_welcome_card,
 )
 
 __all__ = [
@@ -25,7 +27,9 @@ __all__ = [
     "highlight_text",
     "render_sidebar_wordmark",
     "render_sidebar_file_card",
+    "render_sidebar_bottom",
     "render_slim_header",
+    "render_welcome_card",
     "render_tab_banner",
     "render_page_jump_pills",
     "render_page_bubble",

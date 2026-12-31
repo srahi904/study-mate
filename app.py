@@ -6,6 +6,7 @@ if str(ROOT_DIR) not in sys.path:
     sys.path.insert(0, str(ROOT_DIR))
 
 import streamlit as st
+from streamlit_option_menu import option_menu
 
 from backend.config import get_settings
 from backend.db import get_progress_summary, init_db, save_quiz_attempt
@@ -27,13 +28,16 @@ from frontend.components import (
     render_quiz_result_card,
     render_recent_attempts_card,
     render_score_history_chart,
+    render_sidebar_bottom,
     render_sidebar_file_card,
     render_sidebar_wordmark,
     render_slim_header,
     render_tab_banner,
     render_weak_topics_card,
+    render_welcome_card,
 )
 from frontend.styles import inject_custom_styles
+from ui.assets import asset_img_html
 from ui.cat import cat_img_html
 
 st.set_page_config(
@@ -114,8 +118,8 @@ with st.sidebar:
     )
 
     extract_clicked = st.button(
-        "Extract Text",
-        type="primary",
+        "✦ Extract Text",
+        type="primary" if uploaded_files else "secondary",
         use_container_width=True,
         disabled=not bool(uploaded_files),
     )
@@ -140,7 +144,7 @@ with st.sidebar:
 
         # Auto-index on upload (skips automatically if doc_id is already in ./chroma_db)
         if doc_id not in st.session_state.setdefault("indexed_doc_ids", set()):
-            upload_chunks = extract_and_chunk(pdf_bytes, source_name=active_file.name)
+            upload_chunks = cached_extract_and_chunk(pdf_bytes, source_name=active_file.name)
             if upload_chunks:
                 build_index(upload_chunks, doc_id)
                 st.session_state["indexed_doc_ids"].add(doc_id)
@@ -186,22 +190,14 @@ with st.sidebar:
                 st.session_state.setdefault("active_quizzes", {}).pop(file_token, None)
                 st.caption(f"Extracted {len(chunks)} chunks & indexed.")
 
+    has_sidebar_doc = bool(active_file and st.session_state.get("docs", {}).get(file_token))
+    render_sidebar_bottom(has_active_doc=has_sidebar_doc)
+
 
 # ==================== MAIN CONTENT ====================
 if not active_file:
-    render_slim_header("No document selected", "Waiting for PDF")
-    waving_cat = cat_img_html("waving", size=92, alt="Waving StudyMate cat")
-    st.markdown(
-        f'<div class="sm-card" style="text-align:center;padding:2rem 1.5rem;">'
-        f'<div style="display:flex;justify-content:center;margin-bottom:0.55rem;">{waving_cat}</div>'
-        f'<div class="sm-doodle-underline" style="font-size:1.18rem;margin-bottom:0.65rem;">Welcome to AI StudyMate <span class="sm-doodle-marks">✦ ♡</span></div>'
-        f'<div style="font-size:0.88rem;color:#6E6151;line-height:1.65;max-width:520px;margin:0.35rem auto 0 auto;">'
-        "Upload a study PDF from the sidebar and click <strong>Extract Text</strong> to start reading, "
-        "asking source-backed questions, generating summaries &amp; flashcards, and tracking your quiz progress."
-        "</div>"
-        "</div>",
-        unsafe_allow_html=True,
-    )
+    render_slim_header("No document selected", "Waiting for PDF", is_ready=False)
+    render_welcome_card()
     st.stop()
 
 extracted_data = st.session_state.get("docs", {}).get(file_token)
@@ -210,7 +206,8 @@ all_doc_ids = list(st.session_state.get("doc_ids", {}).values())
 
 render_slim_header(
     active_file.name,
-    "Ready" if extracted_data else "Click Extract Text in sidebar",
+    "Ready" if extracted_data else "Waiting for PDF",
+    is_ready=bool(extracted_data),
 )
 
 if st.session_state.get("empty_pdf_flags", {}).get(file_token):
@@ -221,35 +218,54 @@ if st.session_state.get("empty_pdf_flags", {}).get(file_token):
     st.stop()
 
 if not extracted_data:
-    st.markdown(
-        '<div class="sm-card" style="text-align:center;padding:1.6rem 1.5rem;">'
-        '<div style="font-size:0.88rem;color:#6F6E69;">'
-        f"Loaded <strong>{active_file.name}</strong> ({total_pdf_pages} pages). "
-        "Click <strong>Extract Text</strong> in the sidebar to index this document."
-        "</div>"
-        "</div>",
-        unsafe_allow_html=True,
-    )
+    render_welcome_card()
     st.stop()
 
 total_extracted = len(extracted_data)
 base_name = active_file.name.rsplit(".", 1)[0]
 
-active_nav = st.radio(
-    "Navigation",
-    ["Reader", "Chat", "Summary", "Quiz", "Progress"],
-    horizontal=True,
-    label_visibility="collapsed",
+active_nav = option_menu(
+    menu_title=None,
+    options=["Reader", "Chat", "Summary", "Quiz", "Progress"],
+    icons=["book", "chat-dots", "list-ul", "trophy", "bar-chart-fill"],
+    orientation="horizontal",
     key="main_nav_tab",
+    styles={
+        "container": {
+            "padding": "5px",
+            "background-color": "#FFFFFF",
+            "border-radius": "999px",
+            "border": "1px solid #E9E3FF",
+            "box-shadow": "0 6px 20px rgba(109, 63, 224, 0.10)",
+            "margin": "0 0 0.75rem 0",
+        },
+        "icon": {"color": "#1B1650", "font-size": "15px"},
+        "nav-link": {
+            "font-family": "Nunito, sans-serif",
+            "font-size": "14px",
+            "font-weight": "700",
+            "color": "#1B1650",
+            "border-radius": "999px",
+            "padding": "7px 12px",
+            "margin": "0 2px",
+            "white-space": "nowrap",
+        },
+        "nav-link-selected": {
+            "background": "linear-gradient(135deg, #E9E3FF 0%, #D9D0FF 100%)",
+            "color": "#1B1650",
+            "font-weight": "800",
+            "icon-color": "#6D3FE0",
+        },
+    },
 )
 
 # ==================== TAB 1: READER ====================
 if active_nav == "Reader":
     render_tab_banner(
-        "reading",
+        "reading_books",
         "Document Reader",
         "Browse pages, filter live by keyword, and export clean notes.",
-        tone="sky",
+        faded_icon="icon_doc.svg",
     )
     @st.fragment
     def render_reader_fragment() -> None:
@@ -309,7 +325,7 @@ elif active_nav == "Chat":
         "chatting",
         "Study Chat",
         "Ask questions — answers come with exact PDF page citations.",
-        tone="pink",
+        faded_icon="icon_bulb.svg",
     )
     chat_pairs = st.session_state.setdefault("chat_pairs", {}).setdefault(file_token, [])
 
@@ -382,7 +398,7 @@ elif active_nav == "Summary":
         "writing",
         "Notes & Flashcards",
         "Generate concise summaries, key points, flashcards, and short Q&A.",
-        tone="butter",
+        faded_icon="icon_cap.svg",
     )
     col_seg, col_gen = st.columns([4, 1], vertical_alignment="center")
     with col_seg:
@@ -461,7 +477,7 @@ elif active_nav == "Quiz":
         "thinking",
         "Practice Quiz",
         "Test your understanding with PDF-grounded MCQs.",
-        tone="peach",
+        faded_icon="icon_target.svg",
     )
     col_q_count, col_q_spacer, col_q_btn = st.columns([1.2, 2.8, 1.2], vertical_alignment="center")
     with col_q_count:
@@ -554,21 +570,9 @@ elif active_nav == "Quiz":
             pct = round((correct_cnt / total_cnt) * 100, 1) if total_cnt else 0.0
             good_score = pct >= 60.0
             result_cat = cat_img_html(
-                "celebrating" if good_score else "encouraging",
+                "holding_chart" if good_score else "sitting_books",
                 size=74,
                 alt="Quiz result cat",
-            )
-            confetti_html = (
-                '<span class="sm-confetti-dot c1"></span>'
-                '<span class="sm-confetti-dot c2"></span>'
-                '<span class="sm-confetti-dot c3"></span>'
-                '<span class="sm-confetti-dot c4"></span>'
-                '<span class="sm-confetti-dot c5"></span>'
-                '<span class="sm-confetti-dot c6"></span>'
-                '<span class="sm-confetti-dot c7"></span>'
-                '<span class="sm-confetti-dot c8"></span>'
-                if good_score
-                else ""
             )
             result_msg = (
                 "Paw-some job! Keep up the momentum."
@@ -576,15 +580,14 @@ elif active_nav == "Quiz":
                 else "Nice try! Review the missed topics and try again."
             )
             st.markdown(
-                f'<div class="sm-card sm-confetti-wrap">'
-                f'{confetti_html}'
+                f'<div class="sm-card">'
                 f'<div style="display:flex;justify-content:space-between;align-items:center;gap:1rem;flex-wrap:wrap;">'
                 f'<div style="display:flex;align-items:center;gap:0.85rem;">'
                 f'{result_cat}'
-                f'<div><div style="font-family:Fredoka,sans-serif;font-size:1.02rem;font-weight:600;">Quiz Complete <span class="sm-doodle-marks">{"✦ ♡" if good_score else "♡"}</span></div>'
-                f'<div style="font-size:0.8rem;color:#6E6151;">{result_msg}</div></div>'
+                f'<div><div style="font-size:1.02rem;font-weight:800;color:#1B1650;">Quiz Complete</div>'
+                f'<div style="font-size:0.8rem;color:#6B6790;">{result_msg}</div></div>'
                 f'</div>'
-                f'<div style="font-family:Fredoka,sans-serif;font-size:1.3rem;font-weight:700;background:{"#CDEAC0" if good_score else "#FFD3BA"};border:1.5px solid #2B251D;border-radius:999px;padding:0.25rem 0.9rem;">{correct_cnt}/{total_cnt} ({pct}%)</div>'
+                f'<div style="font-size:1.2rem;font-weight:800;background:{"#E3F7E0" if good_score else "#FFF4E0"};color:{"#216E26" if good_score else "#9A5B00"};border:1px solid {"#7ED87A" if good_score else "#FFC61A"};border-radius:999px;padding:0.25rem 0.9rem;">{correct_cnt}/{total_cnt} ({pct}%)</div>'
                 f"</div></div>",
                 unsafe_allow_html=True,
             )
@@ -607,23 +610,23 @@ elif active_nav == "Progress":
         st.session_state["progress_cache"] = summary
 
     if summary["total_quizzes"] == 0:
-        sleeping_cat = cat_img_html("sleeping", size=90, alt="Sleeping StudyMate cat")
+        sleeping_cat = cat_img_html("sitting_books", size=90, alt="StudyMate cat")
         st.markdown(
             f'<div class="sm-card" style="text-align:center;padding:2rem 1.5rem;">'
             f'<div style="display:flex;justify-content:center;margin-bottom:0.45rem;">{sleeping_cat}</div>'
-            f'<div class="sm-doodle-underline" style="font-size:1.05rem;margin-bottom:0.55rem;">No quiz data yet</div>'
-            f'<div style="font-size:0.85rem;color:#6E6151;">'
-            "Complete a quiz in the <strong>Quiz</strong> tab to wake up your progress chart and weak-topic tracker."
+            f'<div style="font-size:1.05rem;font-weight:800;color:#1B1650;margin-bottom:0.45rem;">No quiz data yet</div>'
+            f'<div style="font-size:0.85rem;color:#6B6790;">'
+            "Complete a quiz in the <strong>Quiz</strong> tab to see your score history and focus topics."
             "</div>"
             "</div>",
             unsafe_allow_html=True,
         )
     else:
         render_tab_banner(
-            "celebrating",
+            "holding_chart",
             "Learning Progress",
             "Track quiz scores, focus topics, and recent study sessions.",
-            tone="mint",
+            faded_icon="icon_chart.svg",
         )
         c1, c2, c3 = st.columns(3)
         with c1:
@@ -631,21 +634,52 @@ elif active_nav == "Progress":
                 "Total Attempts",
                 str(summary["total_quizzes"]),
                 "Saved in studymate.db",
+                icon_file="icon_check.svg",
+                sub_icon_file="icon_up_arrow.svg",
             )
         with c2:
             render_metric_card(
                 "Average Score",
                 f"{summary['avg_score']}%",
                 f"Best: {summary['best_score']}%",
+                icon_file="icon_star.svg",
+                sub_icon_file="icon_trophy.svg",
             )
         with c3:
             render_metric_card(
                 "Active Document",
                 f"{total_extracted} pages",
                 active_file.name,
+                icon_file="icon_doc_green.svg",
             )
 
-        render_score_history_chart(summary["recent_attempts"])
+        st.markdown('<div style="height:0.9rem;"></div>', unsafe_allow_html=True)
+
+        with st.container(border=True):
+            col_sh_title, col_sh_sel = st.columns([3, 1.4], vertical_alignment="center")
+            with col_sh_title:
+                chart_icon = asset_img_html("icon_chart.svg", width=22, height=22, alt="")
+                st.markdown(
+                    f'<div class="sm-section-head">{chart_icon}<span>Score History</span></div>',
+                    unsafe_allow_html=True,
+                )
+            with col_sh_sel:
+                attempt_opt = st.selectbox(
+                    "Attempts",
+                    ["Last 3 Attempts", "Last 5 Attempts", "Last 10 Attempts", "All Attempts"],
+                    index=0,
+                    label_visibility="collapsed",
+                    key="score_history_limit",
+                )
+            limit_map = {
+                "Last 3 Attempts": 3,
+                "Last 5 Attempts": 5,
+                "Last 10 Attempts": 10,
+                "All Attempts": len(summary["recent_attempts"]),
+            }
+            render_score_history_chart(summary["recent_attempts"], limit=limit_map[attempt_opt])
+
+        st.markdown('<div style="height:0.55rem;"></div>', unsafe_allow_html=True)
 
         col_weak, col_recent = st.columns(2)
         with col_weak:
