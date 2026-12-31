@@ -97,12 +97,12 @@ def render_page_jump_pills(pages: list[dict]) -> None:
     )
 
 
-def render_page_bubble(page_data: dict, search_query: str = "", index: int = 0) -> None:
-    """Render a single page inside a clean cream-glass card with staggered pop-in."""
+def _page_bubble_html(page_data: dict, search_query: str = "", index: int = 0) -> str:
+    """Build HTML for a single page card with staggered pop-in."""
     page_number = page_data["page"]
     raw_text = page_data["text"]
     trimmed = raw_text.strip()
-    delay_ms = min(index, 8) * 55
+    delay_ms = min(index, 5) * 30
     first_line = next((ln.strip() for ln in trimmed.splitlines() if ln.strip()), f"Page {page_number}")
     title_preview = first_line[:68] + ("…" if len(first_line) > 68 else "")
     body_html = (
@@ -110,14 +110,28 @@ def render_page_bubble(page_data: dict, search_query: str = "", index: int = 0) 
         if trimmed
         else '<span style="color:#6F6E69;font-style:italic;">No extractable text found on this page.</span>'
     )
-    st.markdown(
+    return (
         f'<article class="sm-card" id="pdf-page-{page_number}" style="animation-delay:{delay_ms}ms;">'
         f'<div class="page-card-head">'
         f'<span class="page-card-title">{html.escape(title_preview)}</span>'
         f'<span class="page-card-meta">p. {page_number}</span>'
         f"</div>"
         f'<div class="page-card-body">{body_html}</div>'
-        f"</article>",
+        f"</article>"
+    )
+
+
+def render_page_bubble(page_data: dict, search_query: str = "", index: int = 0) -> None:
+    """Render a single page inside a clean cream-glass card with staggered pop-in."""
+    st.markdown(_page_bubble_html(page_data, search_query, index=index), unsafe_allow_html=True)
+
+
+def render_page_bubbles_batch(pages: list[dict], search_query: str = "") -> None:
+    """Render all page cards in a single DOM update for fast multi-page rendering."""
+    if not pages:
+        return
+    st.markdown(
+        "".join(_page_bubble_html(p, search_query, index=idx) for idx, p in enumerate(pages)),
         unsafe_allow_html=True,
     )
 

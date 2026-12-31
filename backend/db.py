@@ -14,6 +14,8 @@ def _get_conn() -> sqlite3.Connection:
 def init_db() -> None:
     """Create studymate.db with attempts and weak_topics tables."""
     with _get_conn() as conn:
+        conn.execute("PRAGMA journal_mode=WAL;")
+        conn.execute("PRAGMA synchronous=NORMAL;")
         conn.execute(
             """
             CREATE TABLE IF NOT EXISTS attempts (

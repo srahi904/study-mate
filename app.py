@@ -21,6 +21,7 @@ from frontend.components import (
     render_flashcards,
     render_metric_card,
     render_page_bubble,
+    render_page_bubbles_batch,
     render_page_jump_pills,
     render_quiz_question_card,
     render_quiz_result_card,
@@ -86,6 +87,15 @@ def cached_study_content(doc_key: str, mode: str, pages: list[dict], filename: s
 @st.cache_data(show_spinner=False, max_entries=32)
 def cached_flashcards(doc_key: str, pages: list[dict], filename: str, limit: int = 8) -> list[dict]:
     return generate_flashcards(pages, filename=filename, limit=limit)
+
+
+@st.cache_data(show_spinner=False, max_entries=64)
+def cached_rag_answer(question: str, target_ids: tuple[str, ...], allow_api_fallback: bool) -> str:
+    return rag_answer(
+        question,
+        list(target_ids),
+        allow_general_fallback=allow_api_fallback,
+    )
 
 
 cached_init_db()
@@ -289,8 +299,7 @@ if active_nav == "Reader":
         if not filtered_pages:
             st.info("No pages matched your search.")
         else:
-            for idx, page_data in enumerate(filtered_pages):
-                render_page_bubble(page_data, search_query, index=idx)
+            render_page_bubbles_batch(filtered_pages, search_query)
 
     render_reader_fragment()
 
@@ -357,10 +366,10 @@ elif active_nav == "Chat":
                         if (search_all and all_doc_ids)
                         else ([active_doc_id] if active_doc_id else [])
                     )
-                    answer = rag_answer(
+                    answer = cached_rag_answer(
                         question,
-                        target_ids,
-                        allow_general_fallback=allow_api_fallback,
+                        tuple(target_ids),
+                        allow_api_fallback,
                     )
                 except Exception as exc:
                     answer = f"Error: {exc}"
